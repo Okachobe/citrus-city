@@ -60,9 +60,7 @@ src/main.js   The single conductor: builds everything and wires the EventBus
 ```
 
 The sim emits events; the world (driven by `main.js`) and the UI (self-subscribed) react. The sim
-never imports Three, so the whole economy is testable in Node. See **`CONTRACT.md`** for the full
-integration contract (state shape, event payloads, every module signature, the simulation
-algorithm, scene/DOM conventions, and the art palette).
+never imports Three, so the whole economy is testable in Node.
 
 ## Tests
 
