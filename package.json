@@ -1,0 +1,16 @@
+{
+  "name": "citrus-city",
+  "version": "1.0.0",
+  "description": "Citrus City — a fully playable 3D lemonade-stand tycoon game built with Three.js (orthographic diorama) and a pure-JS simulation. Per-location scenes, themed traffic & celebrities. No build step.",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node tools/headless.mjs",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "keywords": ["game", "tycoon", "threejs", "simulation", "lemonade", "citrus-city"],
+  "license": "MIT",
+  "devDependencies": {
+    "puppeteer-core": "^25.1.0"
+  }
+}

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Citrus City</title>
+  <!-- Inline lemon favicon (no asset file needed). -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%8D%8B</text></svg>" />
+
+  <!-- Warm cream/lemon UI theme. Canvas is z0; #ui-root is the z10 overlay. -->
+  <link rel="stylesheet" href="./styles/ui.css" />
+  <!-- First-run tutorial overlay theme (spotlight/callout/checklist/mascot). z40. -->
+  <link rel="stylesheet" href="./styles/tutorial.css" />
+
+  <!-- Three.js r0.160.0 via native ES-module import map (no bundler, no build). -->
+  <!-- "three" -> the module build; "three/addons/" -> examples/jsm/ for OrbitControls etc. -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- ================= WebGL diorama (z0, fixed, fullscreen) ================= -->
+  <canvas id="app-canvas"></canvas>
+
+  <!-- ================= DOM overlay (z10, pointer-events:none; widgets opt back in) =================
+       Static markup only — every id below is bound by the UI modules (HUD.js, SidePanel.js,
+       Modals.js via bindState.js). JS injects dynamic children where noted. -->
+  <div id="ui-root">
+
+    <!-- ---------------- Top HUD bar ---------------- -->
+    <header id="hud">
+      <div class="hud-group hud-stats">
+        <span id="hud-cash" class="hud-cash">$0.00</span>
+        <span id="hud-day" class="hud-day">Day 1</span>
+        <span id="hud-clock" class="hud-clock">09:00</span>
+        <span id="hud-weather" class="hud-weather">&#9728;&#65039;</span>
+        <span id="hud-temp" class="hud-temp">--&deg;F</span>
+        <!-- Live pitcher gauge: "Pitcher N/8" + a small fill bar. Painted by
+             HUD.js off Events.INVENTORY so the player can watch it drain during
+             a rush even outside the MORNING-only side panel. Styled inline by
+             HUD.js (no ui.css rule needed). -->
+        <span id="hud-pitcher" class="hud-pitcher" title="Glasses left in the pitcher"></span>
+      </div>
+
+      <div class="hud-group hud-meters">
+        <label class="hud-meter">
+          <span class="hud-meter-label">Satisfaction</span>
+          <span id="hud-sat-bar" class="hud-bar">
+            <span id="hud-sat-fill" class="hud-bar-fill hud-bar-fill--sat"></span>
+          </span>
+        </label>
+        <label class="hud-meter">
+          <span class="hud-meter-label">Popularity</span>
+          <span id="hud-pop-bar" class="hud-bar">
+            <span id="hud-pop-fill" class="hud-bar-fill hud-bar-fill--pop"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="hud-group hud-controls">
+        <div class="speed-buttons" role="group" aria-label="Game speed">
+          <button id="speed-1" type="button" class="speed-btn active">1&times;</button>
+          <button id="speed-2" type="button" class="speed-btn">2&times;</button>
+          <button id="speed-4" type="button" class="speed-btn">4&times;</button>
+        </div>
+        <button id="btn-shop" type="button" class="btn btn-shop">Shop</button>
+        <button id="btn-mute" class="btn btn-mute" type="button" aria-pressed="false" title="Mute sound">&#128266;</button>
+        <button id="btn-help" class="btn btn-help" type="button" title="How to play" aria-label="How to play">?</button>
+      </div>
+
+      <div id="hud-ticker" class="hud-ticker" aria-live="polite"></div>
+    </header>
+
+    <!-- ---------------- Right-hand MORNING control column ---------------- -->
+    <aside id="side-panel">
+      <!-- The five scrollable sections live inside .panel-scroll so they can
+           scroll independently of the Open footer below. -->
+      <div class="panel-scroll">
+        <section class="panel-section panel-forecast">
+          <h2 class="panel-title">Forecast</h2>
+          <div id="forecast" class="forecast"></div>
+          <p id="news-line" class="news-line"></p>
+        </section>
+
+        <section class="panel-section panel-recipe">
+          <h2 class="panel-title">Recipe <small class="panel-subtle">(per pitcher)</small></h2>
+
+          <label class="control-row">
+            <span class="control-label">Lemons</span>
+            <input id="recipe-lemons" type="range" min="1" max="12" step="1" value="7" />
+          </label>
+          <label class="control-row">
+            <span class="control-label">Sugar</span>
+            <input id="recipe-sugar" type="range" min="1" max="12" step="1" value="4" />
+          </label>
+          <label class="control-row">
+            <span class="control-label">Ice</span>
+            <input id="recipe-ice" type="range" min="0" max="12" step="1" value="4" />
+          </label>
+
+          <p class="readout-row">
+            <span class="readout-label">Recipe score</span>
+            <span id="recipe-score" class="readout-value">--</span>
+          </p>
+        </section>
+
+        <section class="panel-section panel-price">
+          <h2 class="panel-title">Price <span id="price-value" class="price-value"></span></h2>
+          <label class="control-row">
+            <span class="control-label">$ / glass</span>
+            <input id="price-input" type="range" min="0" max="10" step="0.05" value="1.50" />
+          </label>
+          <p class="readout-row">
+            <span class="readout-label">Est. acceptance</span>
+            <span id="price-accept" class="readout-value">--</span>
+          </p>
+        </section>
+
+        <section class="panel-section panel-restock">
+          <h2 class="panel-title">Restock</h2>
+          <!-- Buttons + on-hand counts injected per ingredient/tier by SidePanel.js -->
+          <div id="restock-list" class="restock-list"></div>
+        </section>
+
+        <section class="panel-section panel-ops">
+          <h2 class="panel-title">Marketing &amp; Staff</h2>
+          <!-- Ad tier buttons/select injected by SidePanel.js -->
+          <div id="ad-select" class="ad-select"></div>
+          <div class="staff-toggles">
+            <label class="staff-toggle">
+              <input id="staff-cashier" type="checkbox" />
+              <span class="staff-label">Cashier</span>
+            </label>
+            <label class="staff-toggle">
+              <input id="staff-clown" type="checkbox" />
+              <span class="staff-label">Clown</span>
+            </label>
+          </div>
+        </section>
+      </div><!-- /.panel-scroll -->
+
+      <!-- Open section is a flex footer: always visible, never overlaps scroll content. -->
+      <section class="panel-section panel-open">
+        <p id="capacity-readout" class="capacity-readout">Capacity: -- glasses</p>
+        <p id="open-hint" class="open-hint" hidden></p>
+        <button id="btn-open" type="button" class="btn btn-open">Open Stand</button>
+      </section>
+    </aside>
+
+    <!-- ---------------- Modal host (z20): report / shop / win injected here ---------------- -->
+    <div id="modal-layer"></div>
+
+    <!-- ---------------- Tutorial overlay host (z40, above modals): spotlight /
+         callout / checklist / mascot injected by Spotlight.js + Tutorial.js.
+         Click-through (pointer-events:none) when idle; the engine manages it. -->
+    <div id="tutorial-layer" class="tutorial-layer" aria-hidden="true"></div>
+
+  </div>
+
+  <!-- The ONLY conductor: bootstraps renderer/scene/world/sim/ui and wires the bus. -->
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

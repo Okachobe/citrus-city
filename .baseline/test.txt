@@ -1,0 +1,75 @@
+
+> lemonade-stand-tycoon@1.0.0 test
+> node tools/headless.mjs
+
+
+=== module load & contract conformance ===
+PASS  GameState constructs with expected fields
+PASS  derived() returns serveRate/brewTime/patience  — serveRate=1.20 brewTime=1 patience=5
+PASS  rep() both stocks start at 50
+
+=== Day-1 solvability (Suburbs, Sunny 26C, Flyers) ===
+PASS  Day-1 restock leaves a small buffer (>=0)  — cash after buying = $9.00
+PASS  Day-1 produced an end-of-day report
+      sold=24 revenue=$21.60 profit=$8.85 sat=62.3
+PASS  Day-1 sold a sensible number of glasses (12..40)  — served=24
+PASS  Day-1 is profitable (accounting profit > 0)  — profit=$8.85
+PASS  Day-1 satisfaction rose above start (perfect recipe + fair price)  — sat=62.3
+
+=== price sweep: interior optimum (unconstrained stock & throughput) ===
+      P=$0.40  sold=93  profit=$3.72
+      P=$0.60  sold=85  profit=$20.31
+      P=$0.80  sold=67  profit=$28.54
+      P=$0.90  sold=60  profit=$31.72
+      P=$1.00  sold=55  profit=$35.45
+      P=$1.20  sold=36  profit=$29.30
+      P=$1.50  sold=17  profit=$17.25
+      P=$2.00  sold=3  profit=$3.30
+PASS  optimum is INTERIOR (not the cheapest, not the priciest)  — best price=$1.00
+PASS  optimum profit clearly beats the bargain price  — peak=$35.45 vs $0.40=$3.72
+PASS  optimum profit clearly beats the gouge price  — peak=$35.45 vs $2.00=$3.30
+
+=== multi-day stability (10 days of reasonable play) ===
+PASS  survived 10 days without crashing & ended with positive cash  — day=10 cash=$3.80 netWorth=$3.80
+
+=== difficulty (Easy / Normal / Hard) ===
+PASS  Easy starts with the most cash  — easy=$50 normal=$25 hard=$28
+PASS  difficulty multipliers ordered easy > normal > hard
+PASS  unknown difficulty falls back to a valid mode
+PASS  Easy day out-earns Hard day on the same scenario  — easy=$283.89 hard=$124.09
+
+=== save round-trip (serialize -> JSON -> parse -> applySave) ===
+PASS  applySave accepts a valid snapshot
+PASS  round-trip: cash  — 829.02 vs 829.02
+PASS  round-trip: difficulty  — hard vs hard
+PASS  round-trip: day  — 7 vs 7
+PASS  round-trip: price  — 1.25 vs 1.25
+PASS  round-trip: phase  — REPORT vs REPORT
+PASS  round-trip: won
+PASS  round-trip: adTier  — ad2 vs ad2
+PASS  round-trip: stadiumProfitableDays
+PASS  round-trip: recipe  — {"lemons":8,"sugar":3,"ice":5} vs {"lemons":8,"sugar":3,"ice":5}
+PASS  round-trip: staff  — {"cashier":true,"clown":true} vs {"cashier":true,"clown":true}
+PASS  round-trip: inv  — {"lemons":24,"sugar":12,"ice":200,"cups":75} vs {"lemons":24,"sugar":12,"ice":200,"cups":75}
+PASS  round-trip: lemonBatches  — [{"qty":24,"dayBought":1}] vs [{"qty":24,"dayBought":1}]
+PASS  round-trip: sugarBatches  — [{"qty":12,"dayBought":1}] vs [{"qty":12,"dayBought":1}]
+PASS  round-trip: pitcher  — {"glassesLeft":5} vs {"glassesLeft":5}
+PASS  round-trip: upgrades (Set)  — ["juicer1","canopy"] vs ["juicer1","canopy"]
+PASS  round-trip: unlockedLocations (Set)  — ["suburbs","downtown"] vs ["suburbs","downtown"]
+PASS  round-trip: milestonesHit (Set<number>)  — [300,1500] vs [300,1500]
+PASS  round-trip: currentLocation  — downtown vs downtown
+PASS  round-trip: locationRep  — {"suburbs":{"satisfaction":50,"popularity":50},"downtown":{"satisfaction":63,"popularity":47},"oldsquare":{"satisfaction":50,"popularity":50},"stadium":{"satisfaction":50,"popularity":50}} vs {"suburbs":{"satisfaction":50,"popularity":50},"downtown":{"satisfaction":63,"popularity":47},"oldsquare":{"satisfaction":50,"popularity":50},"stadium":{"satisfaction":50,"popularity":50}}
+PASS  round-trip: weather  — {"key":"SUNNY_HOT","temp":32} vs {"key":"SUNNY_HOT","temp":32}
+PASS  round-trip: forecastTrue
+PASS  round-trip: forecastShown
+PASS  round-trip: news  — {"key":"sleepy","text":"A sleepy, slow afternoon.","weight":8,"trafficMult":0.88,"patienceBonus":0,"positive":false} vs {"key":"sleepy","text":"A sleepy, slow afternoon.","weight":8,"trafficMult":0.88,"patienceBonus":0,"positive":false}
+PASS  isContinuable true for a REPORT snapshot
+PASS  isContinuable true for a day>1 MORNING snapshot
+PASS  isContinuable false for a fresh day-1 MORNING snapshot  — day=1 phase=MORNING
+PASS  applySave rejects a version-mismatched snapshot (returns false)
+PASS  applySave did not mutate on version mismatch
+PASS  applySave rejects a null snapshot (returns false)
+PASS  applySave did not mutate on null
+
+✅ ALL CHECKS PASSED
+

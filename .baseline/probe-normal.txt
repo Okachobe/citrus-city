@@ -1,0 +1,72 @@
+
+==================== DIFFICULTY: NORMAL ====================
+
+############ 1) ICE ECONOMICS ############
+ICE_PER_GLASS=1 (serving)  recipe.ice default=4 (mix, /8 glasses)  ICE_MELT_BASE=0.08
+
+  HOT day  (Downtown, Sunny&Hot 34C/93F)
+    recipe ice/pitcher=5  idealIce=5  price=$2.2
+    served=214 glasses  (demand was not the binding limit if stock huge)
+    serving ice used ~= 214   melt over full day ~= 104   leftover DUMPED at close = 47
+    => 500 ice would cover ~307 glasses of *serving+mix*, before melt
+
+  COOL day (Downtown, Cloudy 15C/59F)
+    recipe ice/pitcher=2  idealIce=2  price=$1.6
+    served=16 glasses  (demand was not the binding limit if stock huge)
+    serving ice used ~= 16   melt over full day ~= 22   leftover DUMPED at close = 458
+    => 500 ice would cover ~400 glasses of *serving+mix*, before melt
+
+
+############ 2) PER-LOCATION STEADY-STATE PROFIT (near-optimal, weather-averaged) ############
+
+  Suburbs    (rent $0/day, traffic 110)
+    avg profit/day = $29.64   (loss days: 11/40)
+    by weather: SUNNY_HOT=$106.7  SUNNY=$40.5  CLOUDY=$3.7  RAIN=$0.6  STORM=$-3.3
+
+  Downtown   (rent $25/day, traffic 300)
+    avg profit/day = $69.01   (loss days: 16/40)
+    by weather: SUNNY_HOT=$232.4  SUNNY=$151.0  CLOUDY=$40.9  RAIN=$-30.6  STORM=$-48.7
+
+  Old Square (rent $55/day, traffic 520)
+    avg profit/day = $61.75   (loss days: 16/40)
+    by weather: SUNNY_HOT=$227.7  SUNNY=$130.5  CLOUDY=$70.7  RAIN=$-40.8  STORM=$-79.3
+
+  Stadium    (rent $110/day, traffic 820)
+    avg profit/day = $35.74   (loss days: 16/40)
+    by weather: SUNNY_HOT=$215.8  SUNNY=$107.8  CLOUDY=$35.2  RAIN=$-53.7  STORM=$-126.5
+
+
+############ 3) PROGRESSION — smart-greedy player from Day 1 ############
+  seeds=12  wins=9  bankrupts=2
+  days to WIN ($10000 + 5 stadium days): min=35 avg=43 max=50
+  unlock downtown : avg day 11 (min 9, max 15)
+  unlock oldsquare: avg day 25 (min 18, max 29)
+  unlock stadium  : avg day 33 (min 27, max 43)
+  net worth at day 45 (seed1): $11351.89
+
+
+############ 4) LOSABILITY — careless player & bad weather ############
+  careless player (over-buys 500 ice/day, ignores temp, price $2.00, no ads):
+    went broke: 12/12   end net worth: $1 $1 $1 $1 $1 $1 $1 $1 $1 $1 $1 $1
+
+
+############ 5) UPGRADE / STAFF / AD ROI (marginal profit-per-day & payback) ############
+
+  (a) Mid-game @ Downtown 33C, base storage (no stand upgrade)
+  baseline: $260.52/day
+    Ad: Newspaper $8             -> $252.45/day  (Δ $-8.07)  not worth it here (net $-8.07/day)
+    Cashier $20                  -> $240.50/day  (Δ $-20.02)  not worth it here (net $-20.02/day)
+    Upgrade: standClassic $449.99 -> $515.64/day  (Δ +$255.12)  1.8 days payback
+    Upgrade: Register $249.99    -> $260.50/day  (Δ $-0.03)  NEVER pays back
+
+  (b) Endgame @ Stadium 33C, Lemon Stand owned (storage ample)
+  baseline: $1407.03/day
+    Cashier $20                  -> $1519.16/day  (Δ +$112.13)  WORTH IT (net +$112.13/day after cost)
+    Clown $15                    -> $1409.51/day  (Δ +$2.48)  WORTH IT (net +$2.48/day after cost)
+    Cashier+Clown $35            -> $1528.40/day  (Δ +$121.38)  WORTH IT (net +$121.38/day after cost)
+    Ad: Newspaper $8             -> $1544.69/day  (Δ +$137.66)  WORTH IT (net +$137.66/day after cost)
+    Ad: Radio+Social $25         -> $1577.32/day  (Δ +$170.30)  WORTH IT (net +$170.30/day after cost)
+    Upgrade: Register $249.99    -> $1569.99/day  (Δ +$162.96)  1.5 days payback
+    Upgrade: Juicer2 $149.99     -> $1562.07/day  (Δ +$155.04)  1.0 days payback
+    Upgrade: Take2 $1599.99      -> $1823.84/day  (Δ +$416.81)  3.8 days payback
+

@@ -1,0 +1,930 @@
+/* tutorial.css — Lemonade Stand Tycoon first-run tour visuals.
+ *
+ * Owns ALL tutorial / onboarding presentation per TUTORIAL_CONTRACT §6:
+ *   - #tutorial-layer host (z-index 40, always pointer-events:none — strips/
+ *     fullScrim inside it opt back into auto individually)
+ *   - scrim strips (tut-strip) + full-screen scrim (tut-dim--full)
+ *   - the hole ring (tut-hole) — pointer-events:none rounded highlight
+ *   - .tut-callout coach-mark + CSS-triangle .tut-arrow (--top/--bottom/--left/--right)
+ *   - .tut-card centered welcome/finish card
+ *   - .tut-actions / .tut-skip / .tut-steplabel
+ *   - .tut-checklist + .tut-check (+.is-done, .just-ticked tick pop)
+ *   - .tut-toast (first-sale celebration)
+ *   - the full .lemon-mascot character (BEM child names per LemonMascot.js)
+ *     in --sm / --lg sizes with is-idle/happy/point/cheer/wave expressions
+ *   - .needs-attention FINITE pulse
+ *   - squash/stretch keyframes + easing vars
+ *   - a belt-and-braces prefers-reduced-motion block
+ *
+ * Reuses the warm theme tokens declared in ui.css :root (--accent, --panel,
+ * --text, --action, --radius, the soft shadows, --font). Does NOT redeclare
+ * them and does NOT restyle #side-panel / #hud (that is ui.css's job, §8).
+ */
+
+/* --------------------------------------------------------- local tokens */
+:root {
+  /* tour-local design tokens (palette tokens come from ui.css) */
+  --tut-scrim:        rgba(27, 42, 74, 0.55); /* SKY_NIGHT-tinted dim (CONTRACT §6) */
+  --tut-callout-bg:   var(--panel);
+  --tut-callout-bd:   var(--accent);
+  --tut-z:            40;
+
+  /* easing curves shared across tour motion */
+  --tut-ease-back:    cubic-bezier(0.34, 1.56, 0.64, 1);   /* snappy ease-out-back */
+  --tut-ease-soft:    cubic-bezier(0.45, 0.05, 0.55, 0.95); /* gentle ease-in-out */
+
+  /* lemon character palette (derived from the warm accent family) */
+  --lemon-skin:       #FFE15A;
+  --lemon-skin-deep:  #F4C518;
+  --lemon-shade:      #E9B400;
+  --lemon-tip:        #FFF0A8;
+  --lemon-leaf:       #6BBF59;
+  --lemon-leaf-deep:  #4E9C3F;
+  --lemon-face:       #5A3E1B;
+  --lemon-cheek:      rgba(244, 122, 92, 0.55);
+}
+
+/* ===================================================== TUTORIAL LAYER (z40) */
+/* Mounted as last child of #ui-root. ALWAYS pointer-events:none so the 3D
+ * scene + game UI stay live. Child strips/fullScrim opt back into clicks. */
+#tutorial-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tut-z);
+  pointer-events: none;             /* ALWAYS none — strips handle blocking */
+  font-family: var(--font);
+  color: var(--text);
+}
+
+/* ===================================================================== SCRIMS */
+
+/* Four-strip approach for anchored steps: each strip dims one side around the
+ * hole. JS positions them via inline style; they catch clicks (lockout). */
+.tut-strip {
+  position: fixed;
+  pointer-events: auto;             /* LOCKOUT: strip swallows stray clicks */
+  background: var(--tut-scrim);
+  /* Fade in so the dim doesn't pop in harshly */
+  animation: tut-fade-in 0.22s var(--tut-ease-soft) forwards;
+}
+
+/* The ring over the hole: transparent center, rounded border highlight.
+ * pointer-events:none so clicks fall through to the spotlit control. */
+.tut-hole {
+  position: fixed;
+  pointer-events: none;             /* clicks pass THROUGH to the live control */
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 3px rgba(255, 210, 63, 0.9),
+    0 0 0 9px rgba(255, 210, 63, 0.28),
+    0 0 26px 6px rgba(0, 0, 0, 0.28);
+  transition: top 0.18s var(--tut-ease-soft),
+              left 0.18s var(--tut-ease-soft),
+              width 0.18s var(--tut-ease-soft),
+              height 0.18s var(--tut-ease-soft);
+}
+
+/* Full-screen scrim for centered cards (target:null) — pointer-events:auto so
+ * the whole screen is blocked. The callout above it has pointer-events:auto too. */
+.tut-dim {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;             /* LOCKOUT: full scrim for centered cards */
+  border: 0;
+  opacity: 0;
+  animation: tut-fade-in 0.22s var(--tut-ease-soft) forwards;
+}
+
+.tut-dim--full {
+  background: var(--tut-scrim);
+}
+
+/* ================================================================ CALLOUT */
+/* Coach-mark card anchored beside the spotlight hole (or centered as .tut-card).
+ * MUST be pointer-events:auto so its Skip/action buttons always work — even
+ * when the layer host itself is pointer-events:none. */
+.tut-callout {
+  position: fixed;
+  pointer-events: auto;             /* buttons inside always clickable */
+  max-width: min(320px, calc(100vw - 32px));
+  background: var(--tut-callout-bg);
+  color: var(--text);
+  border: 3px solid var(--tut-callout-bd);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;                       /* above strips/ring within the layer */
+  opacity: 0;
+  transform: scale(0.96);
+  animation: tut-pop-in 0.2s var(--tut-ease-back) forwards;
+}
+
+/* the avatar + text live in a flex row so the sm mascot sits beside the copy */
+.tut-callout-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tut-callout-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- ARROW */
+/* Pure-CSS triangle pointer. JS adds a direction modifier class based on which
+ * SIDE of the callout the arrow sits on (facing toward the hole).
+ * --top    = arrow on the top edge   (hole is above the callout)
+ * --bottom = arrow on the bottom edge (hole is below the callout)
+ * --left   = arrow on the left edge  (hole is to the left)
+ * --right  = arrow on the right edge (hole is to the right) */
+.tut-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 11px solid transparent;
+  pointer-events: none;
+}
+
+/* arrow on TOP edge of callout → points upward toward a hole above */
+.tut-arrow--top {
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-bottom-color: var(--tut-callout-bd);
+}
+.tut-arrow--top::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: -5px;
+  width: 0;
+  height: 0;
+  border: 8px solid transparent;
+  border-bottom-color: var(--tut-callout-bg);
+}
+
+/* arrow on BOTTOM edge of callout → points downward toward a hole below */
+.tut-arrow--bottom {
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-top-color: var(--tut-callout-bd);
+}
+.tut-arrow--bottom::after {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: -11px;
+  width: 0;
+  height: 0;
+  border: 8px solid transparent;
+  border-top-color: var(--tut-callout-bg);
+}
+
+/* arrow on LEFT edge of callout → points left toward a hole to the left */
+.tut-arrow--left {
+  left: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-right-color: var(--tut-callout-bd);
+}
+.tut-arrow--left::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -5px;
+  width: 0;
+  height: 0;
+  border: 8px solid transparent;
+  border-right-color: var(--tut-callout-bg);
+}
+
+/* arrow on RIGHT edge of callout → points right toward a hole to the right */
+.tut-arrow--right {
+  right: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-left-color: var(--tut-callout-bd);
+}
+.tut-arrow--right::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: -11px;
+  width: 0;
+  height: 0;
+  border: 8px solid transparent;
+  border-left-color: var(--tut-callout-bg);
+}
+
+/* ============================================================= CARD (center) */
+/* Welcome / finish centered card (target:null). pointer-events:auto so its
+ * buttons work even though the parent layer is pointer-events:none. */
+.tut-card {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.94);
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;             /* buttons inside always clickable */
+  background: var(--panel);
+  color: var(--text);
+  border: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 24px 26px 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  z-index: 2;
+  opacity: 0;
+  animation: tut-card-pop 0.22s var(--tut-ease-back) forwards;
+}
+
+.tut-card-title {
+  margin: 2px 0 0;
+  font-size: 1.5em;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tut-card-body {
+  margin: 0;
+  font-size: 1.02em;
+  line-height: 1.45;
+  max-width: 34ch;
+}
+
+/* emphasis in copy (e.g. *Est. acceptance*) renders as a warm chip */
+.tut-card-body em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--accent-deep);
+}
+
+/* the lg mascot hero sits at the top of the card */
+.tut-card .lemon-mascot {
+  margin-bottom: 2px;
+}
+
+/* callout body/title (non-card anchored coach-mark) */
+.tut-callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* ============================================================== STEP LABEL */
+.tut-steplabel {
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+/* ================================================================ ACTIONS */
+.tut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* in centered cards, center the action row */
+.tut-card .tut-actions {
+  justify-content: center;
+}
+
+/* in callouts, push actions to the row baseline */
+.tut-callout .tut-actions {
+  justify-content: flex-end;
+}
+
+/* tour buttons: the JS assigns btn btn-primary|btn-ghost tut-action so they
+ * inherit the game's btn rules. We just ensure pointer-events here. */
+.tut-action {
+  pointer-events: auto;
+}
+
+/* =================================================================== SKIP */
+.tut-skip {
+  pointer-events: auto;
+  align-self: center;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.84em;
+  font-weight: 700;
+  color: var(--text-soft);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color 0.12s ease;
+}
+
+.tut-skip:hover {
+  color: var(--text);
+}
+
+.tut-skip:focus-visible {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+}
+
+/* in a callout the skip tucks to the left of the action row */
+.tut-callout .tut-skip {
+  align-self: flex-start;
+  margin-top: -2px;
+}
+
+/* ============================================================== CHECKLIST */
+/* A small progress card floating in the tutorial layer during the whole tour.
+ * Bottom-left, informational only (pointer-events:none). */
+.tut-checklist {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  pointer-events: none;             /* informational only; never blocks clicks */
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid rgba(240, 180, 0, 0.55);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  min-width: 168px;
+  max-width: 240px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  opacity: 0;
+  animation: tut-fade-in 0.25s var(--tut-ease-soft) 0.1s forwards;
+}
+
+.tut-checklist-title {
+  margin: 0 0 2px;
+  font-size: 0.7em;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* the "x of 5" counter */
+.tut-checklist-count {
+  font-size: 0.92em;
+  color: var(--accent-deep);
+}
+
+/* the ul that wraps all check items (Tutorial.js class: tut-check-list) */
+.tut-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* a single checklist row (li.tut-check) */
+.tut-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92em;
+  font-weight: 700;
+  color: var(--text-soft);
+  line-height: 1.2;
+  transition: color 0.18s ease;
+}
+
+/* the tick box (span.tut-check-box) */
+.tut-check-box {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 2px solid var(--accent-deep);
+  background: var(--panel-2);
+  box-shadow: var(--shadow-inset);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+/* the label text (span.tut-check-label) */
+.tut-check-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* completed row: green box with a white checkmark, text goes full-strength */
+.tut-check.is-done {
+  color: var(--text);
+}
+
+.tut-check.is-done .tut-check-box {
+  background: var(--action);
+  border-color: var(--action-deep);
+  background-image:
+    linear-gradient(45deg, transparent 46%, #fff 46%, #fff 54%, transparent 54%),
+    linear-gradient(-45deg, transparent 60%, #fff 60%, #fff 68%, transparent 68%);
+  background-position: -1px 2px, 1px 0;
+  background-size: 14px 14px, 14px 14px;
+  background-repeat: no-repeat;
+}
+
+/* pop animation when a box flips to done (finite; JS adds/removes .just-ticked) */
+.tut-check.just-ticked .tut-check-box {
+  animation: tut-tick-pop 0.34s var(--tut-ease-back);
+}
+
+/* the active (current) step row gets a subtle accent */
+.tut-check.is-active {
+  color: var(--text);
+}
+
+/* ================================================================== TOAST */
+/* First-sale celebration. Bottom-center, above the dim, non-blocking. */
+.tut-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  color: var(--text);
+  border: 3px solid var(--action);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-lg);
+  padding: 10px 18px 10px 12px;
+  font-weight: 800;
+  font-size: 1.05em;
+  white-space: nowrap;
+  z-index: 3;
+  animation: tut-toast-in 0.4s var(--tut-ease-back),
+             tut-toast-out 0.4s var(--tut-ease-soft) 2.4s forwards;
+}
+
+/* avatar slot inside the toast (Tutorial.js: tut-toast-avatar) */
+.tut-toast-avatar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+/* message text inside the toast (Tutorial.js: tut-toast-msg) */
+.tut-toast-msg {
+  margin: 0;
+  line-height: 1.2;
+}
+
+/* ==================================================================== MASCOT */
+/* A friendly lemon built from pure DOM nodes (no assets). createMascot() in
+ * LemonMascot.js produces (BEM child names — CSS must match exactly):
+ *
+ *   <div class="lemon-mascot lemon-mascot--{sm|lg} is-{expr}">
+ *     <div class="lemon-mascot__leaf"></div>
+ *     <div class="lemon-mascot__body">
+ *       <div class="lemon-mascot__face">
+ *         <div class="lemon-mascot__eye lemon-mascot__eye--left"></div>
+ *         <div class="lemon-mascot__eye lemon-mascot__eye--right"></div>
+ *         <div class="lemon-mascot__mouth"></div>
+ *       </div>
+ *       <div class="lemon-mascot__cheek lemon-mascot__cheek--left"></div>
+ *       <div class="lemon-mascot__cheek lemon-mascot__cheek--right"></div>
+ *     </div>
+ *     <div class="lemon-mascot__arm">
+ *       <div class="lemon-mascot__hand"></div>
+ *     </div>
+ *   </div>
+ *
+ * Sizes drive a single --lemon-size var; everything scales off it. */
+.lemon-mascot {
+  --lemon-size: 56px;
+  position: relative;
+  width: var(--lemon-size);
+  height: var(--lemon-size);
+  flex: 0 0 auto;
+  animation: tut-bob 3.2s var(--tut-ease-soft) infinite;
+  transform-origin: 50% 90%;
+}
+
+.lemon-mascot--sm { --lemon-size: 48px; }
+.lemon-mascot--lg { --lemon-size: 104px; }
+
+/* --------- body: a slightly oval lemon with a glossy gradient + tips ------- */
+.lemon-mascot__body {
+  position: absolute;
+  inset: 6% 4% 0 4%;
+  border-radius: 50% 50% 48% 48% / 54% 54% 46% 46%;
+  background:
+    radial-gradient(60% 50% at 36% 32%, var(--lemon-tip) 0%, var(--lemon-skin) 46%, var(--lemon-skin-deep) 100%);
+  border: 3px solid var(--lemon-shade);
+  box-shadow:
+    inset -6px -8px 0 rgba(233, 180, 0, 0.35),
+    var(--shadow);
+}
+
+/* the two little nub tips of a lemon (top + bottom) */
+.lemon-mascot__body::before,
+.lemon-mascot__body::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 12%;
+  height: 12%;
+  background: var(--lemon-skin-deep);
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+.lemon-mascot__body::before { top: -5%; }
+.lemon-mascot__body::after  { bottom: -3%; }
+
+/* face wrapper: positions eyes/mouth within the body */
+.lemon-mascot__face {
+  position: absolute;
+  inset: 0;
+}
+
+/* ------------------------------------------------------------------- leaf */
+.lemon-mascot__leaf {
+  position: absolute;
+  top: -6%;
+  left: 58%;
+  width: 34%;
+  height: 24%;
+  background: linear-gradient(135deg, var(--lemon-leaf) 0%, var(--lemon-leaf-deep) 100%);
+  border-radius: 0 80% 0 80%;
+  transform: rotate(-22deg);
+  transform-origin: 0 100%;
+  box-shadow: var(--shadow-inset);
+  z-index: 2;
+}
+/* leaf vein */
+.lemon-mascot__leaf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, transparent 46%, rgba(255, 255, 255, 0.35) 50%, transparent 54%);
+}
+
+/* -------------------------------------------------------------------- eyes */
+.lemon-mascot__eye {
+  position: absolute;
+  top: 38%;
+  width: 16%;
+  height: 18%;
+  background: var(--lemon-face);
+  border-radius: 50%;
+  z-index: 3;
+  animation: tut-blink 4.6s steps(1, end) infinite;
+  transform-origin: 50% 50%;
+}
+.lemon-mascot__eye--left  { left: 30%; }
+.lemon-mascot__eye--right { right: 30%; }
+
+/* eye shine */
+.lemon-mascot__eye::after {
+  content: "";
+  position: absolute;
+  top: 16%;
+  left: 20%;
+  width: 38%;
+  height: 38%;
+  background: #fff;
+  border-radius: 50%;
+}
+
+/* ------------------------------------------------------------------ cheeks */
+.lemon-mascot__cheek {
+  position: absolute;
+  top: 54%;
+  width: 14%;
+  height: 9%;
+  background: var(--lemon-cheek);
+  border-radius: 50%;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.lemon-mascot__cheek--left  { left: 20%; }
+.lemon-mascot__cheek--right { right: 20%; }
+
+/* ------------------------------------------------------------------- mouth */
+.lemon-mascot__mouth {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  width: 30%;
+  height: 14%;
+  transform: translateX(-50%);
+  border: 3px solid var(--lemon-face);
+  border-top: none;
+  border-radius: 0 0 60px 60px;
+  background: transparent;
+  z-index: 3;
+  transition: all 0.2s var(--tut-ease-soft);
+}
+
+/* --------------------------------------------------------------------- arm */
+.lemon-mascot__arm {
+  position: absolute;
+  top: 52%;
+  right: -8%;
+  width: 30%;
+  height: 9%;
+  background: var(--lemon-skin-deep);
+  border: 2px solid var(--lemon-shade);
+  border-radius: var(--radius-pill);
+  transform-origin: 0% 50%;
+  transform: rotate(8deg) scaleX(0);
+  opacity: 0;
+  z-index: 1;
+  transition: transform 0.2s var(--tut-ease-back), opacity 0.18s ease;
+}
+
+/* hand nub at the end of the arm */
+.lemon-mascot__hand {
+  position: absolute;
+  right: -6%;
+  top: 50%;
+  width: 42%;
+  height: 230%;
+  background: var(--lemon-skin-deep);
+  border: 2px solid var(--lemon-shade);
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+/* ============================================ MASCOT EXPRESSION MODIFIERS */
+/* is-idle — the default resting look (bob + blink already on by default). */
+.lemon-mascot.is-idle .lemon-mascot__mouth {
+  height: 10%;
+  border-radius: 0 0 40px 40px;
+}
+
+/* is-happy — wider smile, cheeks blush, no arm. */
+.lemon-mascot.is-happy .lemon-mascot__mouth {
+  width: 38%;
+  height: 18%;
+  border-width: 4px;
+  border-radius: 0 0 80px 80px;
+}
+.lemon-mascot.is-happy .lemon-mascot__cheek { opacity: 1; }
+
+/* is-point — neutral-bright face + arm extended, pointing at the spotlit control. */
+.lemon-mascot.is-point .lemon-mascot__mouth {
+  width: 22%;
+  height: 8%;
+  border-radius: 0 0 30px 30px;
+}
+.lemon-mascot.is-point .lemon-mascot__arm {
+  opacity: 1;
+  transform: rotate(-6deg) scaleX(1);
+}
+
+/* is-cheer — big open smile, cheeks blush, arm up + happy bounce. */
+.lemon-mascot.is-cheer .lemon-mascot__mouth {
+  width: 42%;
+  height: 22%;
+  border-width: 4px;
+  border-radius: 0 0 90px 90px;
+  background: rgba(90, 62, 27, 0.12);
+}
+.lemon-mascot.is-cheer .lemon-mascot__cheek { opacity: 1; }
+.lemon-mascot.is-cheer .lemon-mascot__arm {
+  opacity: 1;
+  transform: rotate(-48deg) scaleX(1);
+  animation: tut-cheer 0.6s var(--tut-ease-soft) infinite;
+}
+.lemon-mascot.is-cheer {
+  animation: tut-bob 1.4s var(--tut-ease-soft) infinite;
+}
+
+/* is-wave — friendly half-smile + a waving arm. Used for the welcome card. */
+.lemon-mascot.is-wave .lemon-mascot__mouth {
+  width: 34%;
+  height: 16%;
+  border-radius: 0 0 70px 70px;
+}
+.lemon-mascot.is-wave .lemon-mascot__cheek { opacity: 0.7; }
+.lemon-mascot.is-wave .lemon-mascot__arm {
+  opacity: 1;
+  transform: rotate(-30deg) scaleX(1);
+  animation: tut-wave 0.9s var(--tut-ease-soft) infinite;
+  transform-origin: 0% 50%;
+}
+
+/* ================================================== NEEDS-ATTENTION (pulse) */
+/* A FINITE attention pulse (2.5 iterations). NOT infinite per CONTRACT §6. */
+.needs-attention {
+  animation: tut-attention 0.9s var(--tut-ease-soft) 2.5 both;
+}
+
+/* ============================================================== KEYFRAMES */
+@keyframes tut-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes tut-pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tut-card-pop {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+  to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* tick squash/stretch pop when a checklist box flips to done */
+@keyframes tut-tick-pop {
+  0%   { transform: scale(0.2); }
+  45%  { transform: scale(1.28); }
+  70%  { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+/* toast entry: squash/stretch rise from below */
+@keyframes tut-toast-in {
+  0%   { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.8); }
+  55%  { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.06); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+@keyframes tut-toast-out {
+  from { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.92); }
+}
+
+/* generic squash/stretch utility */
+@keyframes tut-squash {
+  0%   { transform: scale(1, 1); }
+  30%  { transform: scale(1.12, 0.86); }
+  60%  { transform: scale(0.92, 1.12); }
+  100% { transform: scale(1, 1); }
+}
+
+.tut-squash {
+  animation: tut-squash 0.36s var(--tut-ease-back);
+}
+
+/* finite attention pulse */
+@keyframes tut-attention {
+  0%   { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0.7); outline-color: rgba(255, 210, 63, 0.0); }
+  50%  { box-shadow: 0 0 0 10px rgba(255, 210, 63, 0.0); outline-color: rgba(255, 210, 63, 0.55); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0.0); outline-color: rgba(255, 210, 63, 0.0); }
+}
+
+/* mascot idle bob */
+@keyframes tut-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-7%); }
+}
+
+/* mascot blink — eyes squish closed briefly each cycle */
+@keyframes tut-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95%, 98%      { transform: scaleY(0.1); }
+}
+
+/* waving arm */
+@keyframes tut-wave {
+  0%, 100% { transform: rotate(-30deg) scaleX(1); }
+  50%      { transform: rotate(-52deg) scaleX(1); }
+}
+
+/* cheering arm pump */
+@keyframes tut-cheer {
+  0%, 100% { transform: rotate(-48deg) scaleX(1); }
+  50%      { transform: rotate(-66deg) scaleX(1) translateY(-8%); }
+}
+
+/* ========================================================== RESPONSIVE */
+@media (max-width: 720px) {
+  .tut-callout {
+    max-width: calc(100vw - 24px);
+  }
+  .tut-card {
+    width: calc(100vw - 24px);
+    padding: 20px 18px 18px;
+  }
+  /* lift the checklist + toast above the bottom-sheet panel */
+  .tut-checklist {
+    left: 12px;
+    bottom: auto;
+    top: 12px;
+    max-width: 200px;
+  }
+  .tut-toast {
+    bottom: auto;
+    top: 64px;
+  }
+  .lemon-mascot--lg { --lemon-size: 84px; }
+}
+
+@media (max-height: 800px) {
+  .tut-card {
+    padding: 18px 22px 16px;
+    gap: 10px;
+  }
+}
+
+/* =============================================== REDUCED MOTION (belt+braces) */
+/* ui.css already zeroes ALL animation/transition durations globally with
+ * !important. This block additionally CANCELS the named tour animations and
+ * parks every animated element at its resting pose so nothing is frozen
+ * mid-keyframe. The tour JS must never advance a step off animationend. */
+@media (prefers-reduced-motion: reduce) {
+
+  .tut-strip,
+  .tut-dim,
+  .tut-callout,
+  .tut-card,
+  .tut-checklist {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .tut-callout {
+    transform: scale(1) !important;
+  }
+  .tut-card {
+    transform: translate(-50%, -50%) scale(1) !important;
+  }
+
+  /* toast appears + disappears without motion; JS owns its lifetime/removal */
+  .tut-toast {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: translateX(-50%) !important;
+  }
+
+  /* checklist tick: show final state instantly, no pop */
+  .tut-check,
+  .tut-check.just-ticked .tut-check-box {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* mascot: fully static, eyes open, at rest — kill bob/blink/wave/cheer */
+  .lemon-mascot,
+  .lemon-mascot.is-cheer,
+  .lemon-mascot__eye,
+  .lemon-mascot__arm,
+  .lemon-mascot.is-wave .lemon-mascot__arm,
+  .lemon-mascot.is-cheer .lemon-mascot__arm {
+    animation: none !important;
+  }
+  .lemon-mascot {
+    transform: none !important;
+  }
+  .lemon-mascot__eye {
+    transform: scaleY(1) !important;
+  }
+  /* keep the arm visible (not mid-swing) for point/wave/cheer expressions */
+  .lemon-mascot.is-point .lemon-mascot__arm {
+    transform: rotate(-6deg) scaleX(1) !important;
+  }
+  .lemon-mascot.is-wave .lemon-mascot__arm {
+    transform: rotate(-36deg) scaleX(1) !important;
+  }
+  .lemon-mascot.is-cheer .lemon-mascot__arm {
+    transform: rotate(-54deg) scaleX(1) !important;
+  }
+
+  /* the hole ring: no slide as it repositions */
+  .tut-hole {
+    transition: none !important;
+  }
+
+  /* finite attention pulse: suppress entirely */
+  .needs-attention,
+  .tut-squash {
+    animation: none !important;
+  }
+}

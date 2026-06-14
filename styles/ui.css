@@ -1,0 +1,1342 @@
+/* ui.css — Lemonade Stand Tycoon overlay theme (CONTRACT §8 & §9).
+ *
+ * Layering model (the load-bearing part — main.js / index.html depend on it):
+ *   - #app-canvas : the WebGL diorama, fixed fullscreen, z-index 0, never
+ *                   intercepts input.
+ *   - #ui-root    : the DOM overlay, z-index 10, pointer-events:none so clicks
+ *                   fall through to OrbitControls by default. Each interactive
+ *                   widget re-enables pointer-events locally (.ui-panel below),
+ *                   so empty overlay space stays "transparent" to the 3D scene.
+ *   - #modal-layer: modal host, z-index 20, opts back into pointer-events when
+ *                   a modal is open.
+ *
+ * Theme (CONTRACT §9): warm cream/lemon, chunky rounded shapes, soft shadows.
+ * All colours are centralised as custom properties so the look stays in
+ * lock-step with the art palette and is trivial to retheme.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+:root {
+  /* core palette (CONTRACT §9 — UI CSS theme) */
+  --panel:        #FFF7E6;  /* panel background (warm cream)            */
+  --panel-2:      #FFFBF0;  /* lighter inset surface                    */
+  --accent:       #FFD23F;  /* lemon-yellow accent                      */
+  --accent-deep:  #F0B400;  /* darker accent for borders/active state   */
+  --text:         #5A3E1B;  /* warm brown body text                     */
+  --text-soft:    #8A6A3E;  /* muted label text                         */
+  --action:       #6BBF59;  /* "go" green (OPEN, buy, confirm)          */
+  --action-deep:  #4E9C3F;  /* green shadow/hover                       */
+  --danger:       #D94A3D;  /* danger / warning / loss                  */
+  --danger-deep:  #B5362B;
+  --info:         #4FA4E0;  /* info / popularity / forecast accent      */
+  --info-deep:    #2E7FBE;
+
+  /* satisfaction / popularity bar fills */
+  --sat-fill:     #6BBF59;
+  --pop-fill:     #4FA4E0;
+  --bar-track:    rgba(90, 62, 27, 0.16);
+
+  /* shape language */
+  --radius:       14px;     /* the canonical rounded-corner radius      */
+  --radius-sm:    10px;
+  --radius-pill:  999px;
+
+  /* soft, warm-tinted shadows (no harsh black) */
+  --shadow:       0 6px 18px rgba(90, 62, 27, 0.22);
+  --shadow-lg:    0 14px 40px rgba(90, 62, 27, 0.30);
+  --shadow-inset: inset 0 2px 4px rgba(90, 62, 27, 0.12);
+  --btn-lip:      0 3px 0;   /* chunky bottom "lip" thickness for buttons */
+
+  --font: "Trebuchet MS", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ------------------------------------------------------------------ reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;                 /* the game owns the whole viewport */
+  background: #1B2A4A;              /* matches SKY_NIGHT until the GL paints */
+  font-family: var(--font);
+  color: var(--text);
+  /* keep accidental text selection from fighting drag-to-orbit */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------- canvas (z0) */
+#app-canvas {
+  position: fixed;
+  inset: 0;                         /* top/right/bottom/left: 0 */
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  touch-action: none;              /* let OrbitControls own touch gestures */
+}
+
+/* ------------------------------------------------------ overlay root (z10) */
+#ui-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  /* THE rule: the overlay itself is click-through; widgets opt back in. */
+  pointer-events: none;
+  /* a comfortable inner gutter so HUD/panel never kiss the screen edge */
+  padding: 14px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+/* Any element that should catch clicks gets pointer-events back. The HUD,
+ * side panel, and modals carry .ui-panel (or are addressed by id below), so
+ * empty overlay space stays transparent to the 3D camera controls. */
+.ui-panel,
+#hud,
+#side-panel,
+#modal-layer .modal,
+/* Modals.js builds .modal-card cards inside .modal-backdrop hosts and parks a
+ * #btn-shop button directly in the (now click-through) layer; each must catch
+ * clicks on its own since the layer itself is pointer-events:none while idle. */
+#modal-layer .modal-backdrop,
+#modal-layer .modal-card,
+#modal-layer #btn-shop {
+  pointer-events: auto;
+}
+
+/* shared panel surface */
+.ui-panel,
+#hud,
+#side-panel {
+  background: var(--panel);
+  color: var(--text);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  border: 2px solid rgba(240, 180, 0, 0.35);
+}
+
+/* =================================================================== HUD */
+/* Top bar: a single rounded pill-row spanning the width, holding cash, day,
+ * clock, weather, the satisfaction/popularity bars, speed buttons and the
+ * milestone ticker. */
+#hud {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  /* Span (nearly) the full width. The single chip row is short (~44px tall) and
+   * sits ABOVE the side-panel's top edge (panel top:76px), so the row may use the
+   * width over the panel's column without painting under it. Only the milestone
+   * TICKER drops to a 2nd line low enough to reach the panel, so the ticker — not
+   * the whole HUD — is the thing held clear of the panel (see #hud-ticker below).
+   * This is what lets all three groups (stats+meters+controls) stay on ONE row at
+   * 1280×800 even with the 6th "pitcher" stat chip. The <=720px breakpoint already
+   * reclaims full width once the panel becomes a bottom sheet. */
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+}
+
+/* The three HUD groups (chips / meters / controls). They sit on ONE row inside
+ * the wrapping #hud (the wrap is kept ONLY so the full-width #hud-ticker can
+ * drop onto its own line). min-width:0 lets each group shrink below its
+ * intrinsic content width instead of forcing the whole row to wrap — the
+ * load-bearing fix for the two-row regression after the pitcher chip was added. */
+.hud-group {
+  min-width: 0;
+}
+
+/* The stats cluster (cash/day/clock/weather/temp + the session-added pitcher
+ * chip). Without an explicit rule it was a bare flex item at its intrinsic
+ * content max and could not compress, so the 6th (pitcher) chip tipped the HUD
+ * past the available width and meters/controls wrapped to a 2nd row. Lay it out
+ * as a no-wrap flex line so the chips stay together AND the group can shrink. */
+.hud-stats {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* generic HUD readout chip (cash/day/clock/weather/temp) */
+#hud-cash,
+#hud-day,
+#hud-clock,
+#hud-weather,
+#hud-temp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  box-shadow: var(--shadow-inset);
+}
+
+#hud-cash {
+  font-size: 1.18em;
+  color: var(--action-deep);
+  background: rgba(107, 191, 89, 0.16);
+}
+
+#hud-weather,
+#hud-temp {
+  font-size: 1.05em;
+}
+
+#hud-weather {
+  /* the emoji glyph needs a touch more room and no clipping */
+  font-size: 1.25em;
+  padding: 2px 10px;
+}
+
+/* satisfaction / popularity meters ------------------------------------- */
+/* Each is a labelled rounded track with a coloured fill whose width is the
+ * 0..100% value (HUD.js sets fill.style.width). */
+.hud-meters { display: flex; gap: 16px; align-items: center; }
+.hud-meter {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: default;
+}
+.hud-meter-label {
+  font-size: 0.66em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+#hud-sat-bar,
+#hud-pop-bar {
+  display: block;                  /* a <span> is inline by default, which ignores height */
+  position: relative;
+  /* flex:none stops the column's flex-basis from hijacking the bar's HEIGHT
+   * (the .hud-meter parent is flex-direction:column, so a flex-basis sets the
+   * MAIN axis = height — the old `flex:0 1 130px` made these ~130px-tall ovals).
+   * An explicit width + height keeps a short, true horizontal pill. */
+  flex: none;
+  width: 104px;                    /* ~20% shorter than the old 130px (owner ask, HANDOFF #8) */
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bar-track);
+  box-shadow: var(--shadow-inset);
+  overflow: hidden;
+}
+
+#hud-sat-fill,
+#hud-pop-fill {
+  position: absolute;
+  inset: 0 auto 0 0;               /* anchor left, grow rightward */
+  width: 50%;                      /* default; JS overrides to value% */
+  height: 100%;
+  border-radius: var(--radius-sm); /* match the (now shorter) track ends */
+  transition: width 0.35s ease;
+}
+
+#hud-sat-fill {
+  background: linear-gradient(180deg, #87d977, var(--sat-fill));
+}
+
+#hud-pop-fill {
+  background: linear-gradient(180deg, #72bdf0, var(--pop-fill));
+}
+
+/* tiny inline label that may precede a bar ("Sat" / "Pop") */
+.hud-bar-label {
+  font-size: 0.78em;
+  font-weight: 700;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* HUD control cluster (speed group + Shop + mute + help). The markup uses
+ * `.hud-controls` wrapping a `.speed-buttons` group; the previous CSS styled a
+ * non-existent `.hud-speed`, so the cluster collapsed with no spacing. These two
+ * real rules give the cluster a right-aligned, evenly-gapped layout. */
+.hud-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;               /* push the whole control cluster to the right */
+}
+
+/* speed buttons: small chunky toggle group, .active marks current speed */
+.speed-buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+
+#speed-1,
+#speed-2,
+#speed-4 {
+  pointer-events: auto;
+  min-width: 40px;
+  padding: 5px 10px;
+  font: inherit;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--btn-lip) rgba(240, 180, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.06s ease, background 0.12s ease;
+}
+
+#speed-1:hover,
+#speed-2:hover,
+#speed-4:hover {
+  background: #FFF1C2;
+}
+
+#speed-1:active,
+#speed-2:active,
+#speed-4:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(240, 180, 0, 0.5);
+}
+
+#speed-1.active,
+#speed-2.active,
+#speed-4.active {
+  background: var(--accent);
+  color: var(--text);
+  border-color: var(--accent-deep);
+  box-shadow: var(--btn-lip) var(--accent-deep);
+}
+
+/* milestone ticker — a soft banner line under the chips. It wraps to its own
+ * row (the reason #hud keeps flex-wrap), which sits low enough to reach the
+ * side-panel's top edge. Now that #hud spans the full width, the ticker must be
+ * held clear of the panel column so its centred text never paints under the
+ * panel: cap its width to the non-panel region (340px panel + 14px gutter +
+ * 14px breathing = 368px) and pin it to the left with margin-right:auto. The
+ * <=720px breakpoint relaxes this once the panel is a bottom sheet. */
+#hud-ticker {
+  flex: 1 1 100%;
+  max-width: calc(100% - 354px);
+  margin-right: auto;
+  min-height: 0;
+  text-align: center;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--accent-deep);
+  /* default empty; populated transiently on MILESTONE */
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+#hud-ticker:not(:empty) {
+  opacity: 1;
+  margin-top: 2px;
+}
+
+/* ============================================================ SIDE PANEL */
+/* Right column with all the MORNING controls. #side-panel is now a flex
+ * column container: .panel-scroll (the five sections, scrollable) grows to
+ * fill available space, and .panel-open (the Open footer) is pinned at the
+ * bottom as a natural flex child — no sticky/absolute positioning needed. */
+#side-panel {
+  position: absolute;
+  top: 84px;                       /* clears the HUD bar */
+  right: 14px;
+  bottom: 14px;
+  width: 340px;
+  max-width: calc(100vw - 28px);
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  overflow: hidden;                /* #side-panel is no longer the scroller */
+}
+
+/* The scrollable inner wrapper for the five morning-prep sections. */
+.panel-scroll {
+  flex: 1 1 auto;
+  min-height: 0;                   /* critical: lets flex child shrink below content height */
+  overflow-y: auto;
+  overscroll-behavior: contain;    /* scrolling the panel never scrolls page */
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* A small bottom padding so the last section doesn't kiss the Open divider. */
+  padding-bottom: 4px;
+}
+
+#side-panel h2,
+#side-panel h3,
+.panel-section > .panel-title {
+  margin: 0 0 6px;
+  font-size: 0.82em;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-soft);
+}
+
+/* a grouped control block within the panel */
+.panel-section {
+  background: var(--panel-2);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  box-shadow: var(--shadow-inset);
+}
+
+/* forecast strip + news headline */
+#forecast {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 1.05em;
+}
+
+#forecast .forecast-day {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(79, 164, 224, 0.12);
+  font-weight: 700;
+}
+
+#news-line {
+  font-style: italic;
+  color: var(--text-soft);
+  font-size: 0.95em;
+}
+
+/* recipe + price readouts */
+#recipe-score,
+#price-accept,
+#capacity-readout {
+  font-weight: 800;
+  color: var(--action-deep);
+}
+
+/* live price chip — sits in the Price section title showing money(state.price)
+ * so the current $/glass is obvious at a glance (HANDOFF #5). A small rounded
+ * lemon-accent pill; SidePanel.js fills its text on price input + refreshAll. */
+.price-value {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 10px;
+  font-size: 0.95rem;            /* opt out of the .panel-title uppercase shrink */
+  font-weight: 800;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--action-deep);
+  background: rgba(107, 191, 89, 0.16);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-inset);
+}
+
+.price-value:empty {
+  display: none;                 /* no empty chip before the first paint */
+}
+
+/* readiness line near Open — a friendly nudge ("Buy lemons, sugar, ice & cups,
+ * then Open!") shown by SidePanel.js when stock can't make a single glass, and
+ * hidden via [hidden] once the stand is ready. Reads as a soft warning, not an
+ * error, to match the warm theme. */
+.open-hint {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--danger-deep);
+  background: rgba(217, 74, 61, 0.1);
+  border: 1px dashed rgba(217, 74, 61, 0.4);
+  border-radius: var(--radius-sm);
+}
+
+/* sliders (recipe lemons/sugar/ice + price) ---------------------------- */
+/* A labelled row: <label> <input type=range> <readout>. The range itself is
+ * fully restyled for a chunky lemon look across engines. */
+.slider-row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.slider-row > label {
+  font-weight: 700;
+  font-size: 0.9em;
+  color: var(--text);
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* track */
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bar-track);
+  box-shadow: var(--shadow-inset);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bar-track);
+  box-shadow: var(--shadow-inset);
+}
+
+/* thumb — chunky lemon knob */
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;                /* centre on the 8px track */
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFE57A, var(--accent));
+  border: 2px solid var(--accent-deep);
+  box-shadow: 0 2px 4px rgba(90, 62, 27, 0.3);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFE57A, var(--accent));
+  border: 2px solid var(--accent-deep);
+  box-shadow: 0 2px 4px rgba(90, 62, 27, 0.3);
+}
+
+input[type="range"]:focus {
+  outline: none;
+}
+
+input[type="range"]:focus::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.45);
+}
+
+input[type="range"]:focus::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.45);
+}
+
+/* number input (price, if implemented as a number field) */
+input[type="number"],
+input[type="text"] {
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  width: 86px;
+  padding: 6px 10px;
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+input[type="number"]:focus,
+input[type="text"]:focus {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.4);
+}
+
+/* restock list — buttons injected per ingredient/tier with on-hand counts */
+#restock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.restock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.restock-row .on-hand {
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.restock-tiers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ad selector + staff toggles */
+#ad-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* One Marketing tier button. Selection is the ONLY feedback the player gets,
+   so .active must be loud: accent fill, an inset ring, and a ✓ before the
+   label. paintAdSelector (SidePanel.js) toggles .active onto the chosen tier. */
+.ad-btn {
+  position: relative;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ad-btn:hover:not(:disabled) {
+  background: #FFF3CC;
+}
+
+.ad-btn.active {
+  color: #3a2c0a;
+  background: var(--accent);
+  border-color: var(--accent-deep);
+  /* inset ring + chunky lip so the chosen tier reads as pressed-in */
+  box-shadow: inset 0 0 0 2px #fff, var(--btn-lip) var(--accent-deep);
+}
+
+.ad-btn.active::before {
+  content: '✓ ';
+  font-weight: 900;
+}
+
+.ad-btn:disabled {
+  filter: grayscale(0.55) brightness(0.98);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#staff-cashier,
+#staff-clown {
+  pointer-events: auto;
+}
+
+.staff-toggles {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* A checked staff toggle gets a soft accent wash + bold label so an enabled
+   hire is visible at a glance (the native checkmark alone reads as "dead"). */
+.staff-toggle:has(input:checked) {
+  font-weight: 700;
+  color: var(--action-deep);
+}
+
+/* Live MORNING readout of today's staff wages / serve effect, repainted on the
+   staff change handlers. Folds the daily overhead into one plain line so a
+   toggle has an immediate on-screen consequence. */
+.staff-readout {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-soft);
+}
+
+.staff-readout strong {
+  color: var(--action-deep);
+}
+
+/* Greyed phase-gate hint shown under the ops controls outside MORNING, so the
+   disabled state reads as "comes back tomorrow" rather than "broken". */
+.phase-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  font-style: italic;
+  color: var(--text-soft);
+  opacity: 0.85;
+}
+
+/* =============================================================== BUTTONS */
+/* Chunky, rounded, with a coloured "lip" beneath that compresses on press.
+ * Applies to bare <button> inside the overlay plus the explicit ids. */
+#ui-root button,
+.ui-btn {
+  pointer-events: auto;
+  font: inherit;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 9px 16px;
+  cursor: pointer;
+  box-shadow: var(--btn-lip) var(--accent-deep);
+  transition: transform 0.06s ease, filter 0.12s ease, background 0.12s ease;
+}
+
+#ui-root button:hover,
+.ui-btn:hover {
+  filter: brightness(1.05);
+}
+
+#ui-root button:active,
+.ui-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--accent-deep);
+}
+
+#ui-root button:disabled,
+.ui-btn:disabled {
+  filter: grayscale(0.55) brightness(0.96);
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: var(--btn-lip) rgba(90, 62, 27, 0.25);
+}
+
+/* button intents (downstream JS adds these helper classes) */
+.ui-btn--go,
+#btn-open {
+  background: var(--action);
+  color: #fff;
+  box-shadow: var(--btn-lip) var(--action-deep);
+}
+
+.ui-btn--go:active,
+#btn-open:active {
+  box-shadow: 0 0 0 var(--action-deep);
+}
+
+.ui-btn--danger {
+  background: var(--danger);
+  color: #fff;
+  box-shadow: var(--btn-lip) var(--danger-deep);
+}
+
+.ui-btn--danger:active {
+  box-shadow: 0 0 0 var(--danger-deep);
+}
+
+.ui-btn--info {
+  background: var(--info);
+  color: #fff;
+  box-shadow: var(--btn-lip) var(--info-deep);
+}
+
+.ui-btn--ghost {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: var(--btn-lip) rgba(240, 180, 0, 0.45);
+}
+
+/* generic intent classes used by modals (start/report) and the tutorial cards.
+ * Previously these were unstyled no-ops that only inherited the bare
+ * `#ui-root button` look; now they carry real primary/secondary language so
+ * "Continue", "Next", "Show me the ropes" etc. read with a clear hierarchy.
+ * .btn-primary = the warm "go" green; .btn-ghost = a muted cream secondary. */
+.btn-primary {
+  background: var(--action);
+  color: #fff;
+  box-shadow: var(--btn-lip) var(--action-deep);
+}
+
+.btn-primary:active {
+  box-shadow: 0 0 0 var(--action-deep);
+}
+
+.btn-ghost {
+  background: var(--panel-2);
+  color: var(--text-soft);
+  font-weight: 700;
+  box-shadow: var(--btn-lip) rgba(240, 180, 0, 0.45);
+}
+
+.btn-ghost:active {
+  box-shadow: 0 0 0 rgba(240, 180, 0, 0.45);
+}
+
+/* a toggle in the "on" state (staff toggles, ad tiers, selected restock) */
+.is-active,
+[aria-pressed="true"],
+.selected {
+  background: var(--accent);
+  color: var(--text);
+  box-shadow: var(--btn-lip) var(--accent-deep);
+}
+
+/* mute toggle — a compact square HUD button sitting beside Shop. It speaks the
+ * same chunky-button language but is icon-only (the 🔊/🔇 glyph), so it gets a
+ * fixed footprint and centred glyph. The .muted state dims it to read as
+ * "sound off" at a glance. NB: #btn-mute carries aria-pressed for a11y but must
+ * NOT pick up the generic [aria-pressed="true"] accent fill above — its own
+ * .muted rule below wins via the later/more-specific selector. */
+.btn-mute {
+  min-width: 40px;
+  padding: 9px 12px;
+  font-size: 1.1em;
+  line-height: 1;
+  text-align: center;
+  background: var(--panel-2);
+  box-shadow: var(--btn-lip) rgba(240, 180, 0, 0.5);
+}
+
+/* sound-off: desaturated + dimmed so the muted state is obvious. The accent
+ * fill from [aria-pressed="true"] is overridden here so a muted button reads as
+ * "off", not "selected". */
+.btn-mute.muted {
+  background: var(--panel-2);
+  color: var(--text-soft);
+  filter: grayscale(0.5) brightness(0.97);
+  opacity: 0.7;
+  box-shadow: var(--btn-lip) rgba(90, 62, 27, 0.25);
+}
+
+/* help/replay button — a round "?" that re-launches the tutorial. It speaks the
+ * same chunky HUD-button language as #btn-mute (square footprint, centred glyph)
+ * but is fully circular and uses the lemon accent so it reads as "help here". */
+.btn-help {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 1.2em;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--text);
+  box-shadow: var(--btn-lip) var(--accent-deep);
+}
+
+.btn-help:active {
+  box-shadow: 0 0 0 var(--accent-deep);
+}
+
+/* the big primary OPEN STAND button — always visible as the flex footer of
+ * #side-panel (flex:0 0 auto). It never overlaps or covers the scrollable
+ * sections above; scrolling those sections cannot push it off-screen. A top
+ * border reads as a section divider / footer rule. */
+.panel-open {
+  flex: 0 0 auto;                  /* do not grow or shrink; natural footer */
+  /* opaque background + top divider so it reads as a distinct footer area */
+  background: var(--panel);
+  border-top: 2px solid rgba(240, 180, 0, 0.35);
+  margin-top: 8px;
+  padding-top: 4px;
+}
+
+#btn-open {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px;
+  font-size: 1.15em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: var(--radius);
+}
+
+/* ================================================================ MODALS */
+/* #modal-layer is the host (z20). It is click-through when empty; a modal
+ * inside it dims the scene and captures input. Modals.js may toggle a class
+ * such as .open / .is-open, or simply inject a .modal child — both work. */
+#modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: none;            /* transparent until a modal is present */
+}
+
+/* Dim + capture ONLY while a modal is actually open. NOTE: we must NOT use
+ * `:not(:empty)` — that pseudo-class counts hidden/`[hidden]` children too, and
+ * Modals.js permanently parks three hidden backdrops (report/shop/win) in this
+ * layer at init, so `:not(:empty)` would be true on load and trap all input
+ * behind a permanent scrim. Instead key off a VISIBLE child: a `.open` /
+ * non-`[hidden]` `.modal-backdrop` (Modals.js toggles `.open` + `[hidden]` on
+ * each backdrop), or an explicit `.open`/`.is-open` class on the layer itself. */
+#modal-layer:has(> .modal-backdrop:not([hidden])),
+#modal-layer:has(> .open),
+#modal-layer.open,
+#modal-layer.is-open {
+  pointer-events: auto;
+  background: rgba(27, 42, 74, 0.45);   /* SKY_NIGHT-tinted scrim */
+  backdrop-filter: blur(2px);
+}
+
+/* A modal that injects its own hidden host can use [hidden] to stay dark */
+#modal-layer[hidden] {
+  display: none;
+}
+
+.modal {
+  pointer-events: auto;
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: var(--radius);
+  border: 3px solid var(--accent);
+  box-shadow: var(--shadow-lg);
+  padding: 22px 24px;
+  /* pop-in feel */
+  animation: modal-pop 0.18s ease-out;
+}
+
+@keyframes modal-pop {
+  from { transform: scale(0.94) translateY(8px); opacity: 0; }
+  to   { transform: scale(1) translateY(0);      opacity: 1; }
+}
+
+.modal h1,
+.modal h2,
+.modal .modal-title {
+  margin: 0 0 14px;
+  font-size: 1.5em;
+  font-weight: 800;
+  color: var(--text);
+  text-align: center;
+}
+
+.modal h3,
+.modal .modal-subtitle {
+  margin: 16px 0 6px;
+  font-size: 0.82em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-soft);
+}
+
+/* report / shop body rows: label left, value right */
+.modal-row,
+.report-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(90, 62, 27, 0.18);
+}
+
+.modal-row:last-child,
+.report-line:last-child {
+  border-bottom: none;
+}
+
+.modal-row .value,
+.report-line .value {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* coloured value semantics */
+.value--profit,
+.is-positive { color: var(--action-deep); }
+
+.value--loss,
+.is-negative { color: var(--danger); }
+
+/* an emphasised total / net line */
+.report-total {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 2px solid var(--accent);
+  font-size: 1.15em;
+  font-weight: 800;
+}
+
+/* shop upgrade / location cards */
+.shop-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.shop-item .shop-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.shop-item .shop-name {
+  font-weight: 800;
+}
+
+.shop-item .shop-desc {
+  font-size: 0.88em;
+  color: var(--text-soft);
+}
+
+.shop-item.owned {
+  opacity: 0.7;
+}
+
+.shop-item.locked {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+/* modal action footer */
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* WIN screen flourish */
+.modal--win {
+  border-color: var(--action);
+  text-align: center;
+}
+
+.modal--win h1 {
+  color: var(--action-deep);
+  font-size: 1.9em;
+}
+
+/* start / continue modal (CONTRACT §12.7) — shown on boot only when a
+ * continuable save exists. It REUSES the .modal card + .modal-backdrop scrim
+ * (so it inherits the pop-in, border and scrim trigger; no new :not(:empty)
+ * rule is introduced). This rule only handles its own layout: a centred title
+ * over a vertical button stack, Continue emphasised and New Game muted. */
+.start-modal {
+  text-align: center;
+}
+
+/* a touch larger title for the boot screen — the game's name */
+.start-modal h1,
+.start-modal .modal-title {
+  font-size: 1.7em;
+  color: var(--accent-deep);
+}
+
+/* vertical button stack: full-width chunky buttons, primary on top */
+.start-modal .modal-actions,
+.start-modal .start-actions {
+  flex-direction: column;
+  align-items: stretch;       /* buttons span the card width */
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+/* primary Continue: the warm "go" green, larger hit area */
+.start-modal .start-continue {
+  background: var(--action);
+  color: #fff;
+  box-shadow: var(--btn-lip) var(--action-deep);
+  padding: 14px;
+  font-size: 1.1em;
+  border-radius: var(--radius);
+}
+
+.start-modal .start-continue:active {
+  box-shadow: 0 0 0 var(--action-deep);
+}
+
+/* secondary New Game: muted ghost styling so it reads clearly as the lesser,
+ * destructive ("erases saved game") choice. */
+.start-modal .start-newgame {
+  background: var(--panel-2);
+  color: var(--text-soft);
+  box-shadow: var(--btn-lip) rgba(240, 180, 0, 0.45);
+  font-weight: 700;
+}
+
+/* a small caption under New Game spelling out that it wipes the save */
+.start-modal .start-note {
+  margin: 4px 0 0;
+  font-size: 0.82em;
+  font-style: italic;
+  color: var(--text-soft);
+}
+
+/* =========================================================== UTILITIES */
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+/* let the VFX/toast anchor (if DOM-based) sit above the panel but click-through */
+.ui-toast {
+  pointer-events: none;
+  font-weight: 800;
+  color: var(--text);
+  background: var(--accent);
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
+}
+
+/* nice scrollbars inside scrolling panels/modals (WebKit).
+ * .panel-scroll is now the scroller (not #side-panel directly). */
+.panel-scroll::-webkit-scrollbar,
+.modal::-webkit-scrollbar {
+  width: 10px;
+}
+
+.panel-scroll::-webkit-scrollbar-thumb,
+.modal::-webkit-scrollbar-thumb {
+  background: rgba(240, 180, 0, 0.55);
+  border-radius: var(--radius-pill);
+}
+
+.panel-scroll::-webkit-scrollbar-track,
+.modal::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ========================================================== RESPONSIVE */
+/* Common laptop widths (13"–15", ~1280–1536px) get the full layout above.
+ * Narrower viewports tighten the panel and let the HUD wrap gracefully. */
+
+@media (max-width: 1100px) {
+  #side-panel {
+    width: 300px;
+  }
+  /* #hud stays full-width (right:14, from the base rule); only the ticker needs
+   * its panel-clearance retuned for the narrower 300px panel (300 + 14 + 14). */
+  #hud-ticker {
+    max-width: calc(100% - 314px);
+  }
+  #hud-sat-bar,
+  #hud-pop-bar {
+    width: 88px;                   /* explicit width (flex:none ignores basis); a
+                                      real step down from the 104px base so the
+                                      narrower viewport reclaims room on one row */
+  }
+}
+
+/* short laptop screens (e.g. 1366×768): give the panel room, shrink gutters */
+@media (max-height: 800px) {
+  #ui-root {
+    padding: 10px;
+  }
+  #side-panel {
+    top: 76px;
+    padding: 12px;
+  }
+  .panel-scroll {
+    gap: 10px;                     /* tighten section spacing on short screens */
+  }
+  #hud {
+    padding: 8px 14px;
+  }
+  #btn-open {
+    padding: 11px;
+  }
+}
+
+/* phones / very narrow: HUD stacks, side panel becomes a bottom sheet so the
+ * 3D scene stays visible above it. Not the primary target, but kept usable. */
+@media (max-width: 720px) {
+  #ui-root {
+    font-size: 14px;
+  }
+  #hud {
+    right: 14px;                   /* panel is a bottom sheet here — reclaim width */
+    border-radius: var(--radius);
+    gap: 6px 10px;
+  }
+  .hud-controls {
+    margin-left: 0;                /* don't shove controls off a wrapped HUD */
+  }
+  .hud-stats {
+    flex-wrap: wrap;               /* phones: let the stat chips wrap again so the
+                                      bottom-sheet HUD stays usable (the nowrap
+                                      one-row rule is for laptop widths only) */
+  }
+  #hud-ticker {
+    max-width: none;               /* panel is a bottom sheet — ticker may use full width again */
+  }
+  #side-panel {
+    top: auto;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    width: auto;
+    max-width: none;
+    max-height: 52vh;
+  }
+}
+
+/* respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ===== Info tooltips (InfoTips.js) ===== */
+/* A "?" trigger button + a single shared popover that explains one game option.
+ * The button is a small circular muted-accent chip that brightens on hover; the
+ * popover is a mini version of the game's cream cards (border, rounded corners,
+ * soft shadow). InfoTips.js appends the popover directly to <body> (outside
+ * #ui-root / #modal-layer), so it needs its own z-index: 15 sits ABOVE the
+ * #side-panel/HUD overlay (z10) yet just BELOW the modal layer (z20). */
+
+/* the round "?" trigger — small, muted lemon accent, brightens on hover */
+.info-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  min-width: 17px;                 /* don't let flex layouts squash it */
+  padding: 0;
+  margin-left: 6px;
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--text-soft);
+  background: rgba(240, 180, 0, 0.22);
+  border: 1px solid rgba(240, 180, 0, 0.5);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  pointer-events: auto;            /* live even inside click-through overlay space */
+  vertical-align: middle;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.06s ease;
+}
+
+.info-tip-btn:hover,
+.info-tip-btn[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--text);
+  border-color: var(--accent-deep);
+}
+
+.info-tip-btn:active {
+  transform: translateY(1px);
+}
+
+.info-tip-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.45);
+}
+
+/* the shared popover — a small cream card floating above the panel/HUD */
+.info-pop {
+  position: fixed;
+  z-index: 15;                     /* above #side-panel (z10), below modals (z20) */
+  max-width: 260px;
+  padding: 10px 12px;
+  pointer-events: auto;            /* the popover is interactive / selectable */
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid rgba(240, 180, 0, 0.5);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: info-pop-in 0.12s ease-out;
+}
+
+.info-pop[hidden] {
+  display: none !important;
+}
+
+@keyframes info-pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.info-pop-title {
+  margin-bottom: 5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.info-pop-body {
+  color: var(--text-soft);
+}
+
+/* each \n-split line becomes its own paragraph; tighten the default margins */
+.info-pop-body p {
+  margin: 0 0 6px;
+}
+
+.info-pop-body p:last-child {
+  margin-bottom: 0;
+}
+
+/* ===== Ice insight line (SidePanel.js paintIceNote) ===== */
+/* A small muted note under the Restock list that explains where ice goes; turns
+   into a loud danger-tinted warning when the player is holding far more ice than
+   the day can use (leftover ice is dumped at close). */
+.ice-note {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-soft);
+  background: var(--panel-2);
+  border: 1px solid rgba(90, 62, 27, 0.15);
+  border-radius: var(--radius-sm);
+}
+
+.ice-note--warn {
+  color: var(--danger-deep);
+  background: rgba(217, 74, 61, 0.10);
+  border-color: rgba(217, 74, 61, 0.45);
+  font-weight: 600;
+}
+
+/* ===== Ingredient freshness note (SidePanel.js paintFreshnessNote) ===== */
+/* Mirrors the ice-note: a small muted line under the Restock list reporting the
+   oldest lemon/sugar batch's remaining shelf life, escalating to a loud warning
+   when stock will spoil at the very next close. Lemons/sugar spoil by age, not
+   by use, so this is the only cue the player gets before a batch perishes. */
+.fresh-note {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-soft);
+  background: var(--panel-2);
+  border: 1px solid rgba(90, 62, 27, 0.15);
+  border-radius: var(--radius-sm);
+}
+
+.fresh-note--warn {
+  color: var(--danger-deep);
+  background: rgba(217, 74, 61, 0.10);
+  border-color: rgba(217, 74, 61, 0.45);
+  font-weight: 600;
+}
