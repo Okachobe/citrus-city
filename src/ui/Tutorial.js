@@ -48,8 +48,12 @@ const STOCK_STEPS = [
 // Build the live restock-button selector for a given sub-step. Re-resolved each
 // time because the restock list is rebuilt via `innerHTML=''` (SidePanel) — a
 // cached node would go stale.
-function restockSelector(bulkKey, tier) {
-  return `#restock-list .restock-btn[data-bulk-key="${bulkKey}"][data-tier-index="${tier}"]`;
+function restockSelector(bulkKey) {
+  // The restock UI is now one Buy button per ingredient (with an amount <select>
+  // that defaults to the recommended starter tier), so we spotlight by ingredient
+  // only — the player buys whatever the dropdown is set to, and the step advances
+  // when that ingredient's on-hand count goes positive (checkStockProgress).
+  return `#restock-list .restock-btn[data-bulk-key="${bulkKey}"]`;
 }
 
 // Guarded flag write. A throw here must never escape into bootstrap.
@@ -309,10 +313,33 @@ export function initTutorial(state, bus, controller) {
     teardown(false);
   }
 
+  // Map a spotlight target selector → the Citrus Dock section key that contains
+  // it, so the dock can reveal that sheet/tab BEFORE the step is spotlit. The
+  // footer-anchored steps (#capacity-readout, #btn-open) and the centered cards
+  // (target: null) return null → the sheet closes (the footer is always visible).
+  function sectionForTarget(target) {
+    if (typeof target !== 'string') return null;
+    if (target.includes('.panel-recipe')) return 'recipe';
+    if (target.includes('.panel-price')) return 'price';
+    if (target.includes('#restock-list') || target.includes('.panel-restock')) return 'stock';
+    if (target.includes('.panel-ops')) return 'ops';
+    if (target.includes('.panel-forecast')) return 'forecast';
+    return null;
+  }
+
   // show() wrapper that always wires our skip handler (Spotlight also renders the
-  // Skip affordance + Esc binding, calling this).
+  // Skip affordance + Esc binding, calling this). CRITICAL: before Spotlight
+  // measures the target, synchronously reveal the dock section that holds it.
+  // SheetNav.revealSection mounts the section with NO transition (the instant
+  // path), so the target has its final bounding rect in the same frame — this is
+  // what stops the no-Next steps (Stock buys, Open) from hanging behind a closed
+  // or mid-animation sheet. Guarded by optional chaining so an older bundle
+  // without a nav just falls back to Spotlight's "target vanished → centered".
   function show(opts) {
     if (!spotlight) return;
+    try {
+      controller?.nav?.revealSection?.(sectionForTarget(opts && opts.target));
+    } catch (_) { /* never let the reveal bridge break the tour */ }
     try {
       spotlight.show({ ...opts, onSkip });
     } catch (_) {}
@@ -392,7 +419,7 @@ export function initTutorial(state, bus, controller) {
     stepName = 'stock';
     const s = STOCK_STEPS[stockIndex];
     show({
-      target: restockSelector(s.bulkKey, s.tier),
+      target: restockSelector(s.bulkKey),
       title: 'Stock up',
       body: s.body,
       stepLabel: `Step 4 of 6 · ${stockIndex + 1}/4`,

@@ -38,11 +38,14 @@ const PRICE_STEP = 0.05;   // 5¢ granularity
 
 // Ingredients offered in the restock list, paired with the inventory key they
 // fill. (BULK_TIERS uses singular keys; inv uses 'cups' for cups.)
+// `defaultTier` indexes BULK_TIERS[bulkKey] for the amount the restock <select>
+// pre-selects — chosen to match the old tutorial starter kit (lemon 24, sugar 12,
+// ice 200, cup 75 ≈ $16) so the recommended buy is one tap away.
 const RESTOCK_KINDS = [
-  { bulkKey: 'lemon', invKey: 'lemons', label: 'Lemons' },
-  { bulkKey: 'sugar', invKey: 'sugar', label: 'Sugar' },
-  { bulkKey: 'ice', invKey: 'ice', label: 'Ice' },
-  { bulkKey: 'cup', invKey: 'cups', label: 'Cups' },
+  { bulkKey: 'lemon', invKey: 'lemons', label: 'Lemons', defaultTier: 1 },
+  { bulkKey: 'sugar', invKey: 'sugar', label: 'Sugar', defaultTier: 0 },
+  { bulkKey: 'ice', invKey: 'ice', label: 'Ice', defaultTier: 1 },
+  { bulkKey: 'cup', invKey: 'cups', label: 'Cups', defaultTier: 0 },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -281,14 +284,22 @@ function buildAdSelector(host, state) {
   return buttons;
 }
 
-// buildRestockList — for every ingredient, render its on-hand count plus one
-// buy button per BULK_TIERS tier. Buying calls state.buyBulk and refreshes the
-// panel; failures (cash / storage cap) surface inline on the button. Returns a
-// descriptor list used by paintRestock to update counts/affordability.
+// buildRestockList — for every ingredient, render ONE compact row: the on-hand
+// count, an amount <select> (the BULK_TIERS tiers), and a single Buy button.
+// The select replaces the old wall of 2–3 tier buttons per ingredient (works as
+// a dropdown on desktop and a native picker on mobile), which frees the space to
+// fold Recipe + Price + Stock into one page. Buying reads the selected tier,
+// calls state.buyBulk, and refreshes; failures (cash / cap) flash on the button.
+//
+// The Buy button keeps data-bulk-key (and a data-tier-index mirroring the live
+// selection) so the first-run tutorial can still spotlight "buy lemons" etc.
+// Returns a descriptor list used by paintRestock for counts/affordability.
 function buildRestockList(host, state, bus, refreshAll) {
   host.innerHTML = '';
   const rows = [];
   for (const kind of RESTOCK_KINDS) {
+    const tiers = BULK_TIERS[kind.bulkKey];
+
     const row = document.createElement('div');
     row.className = 'restock-row';
 
@@ -296,41 +307,64 @@ function buildRestockList(host, state, bus, refreshAll) {
     count.className = 'restock-count';
     row.appendChild(count);
 
-    const tierButtons = [];
-    const tiers = BULK_TIERS[kind.bulkKey];
+    // amount selector — one option per tier ("+24 · $7.20")
+    const select = document.createElement('select');
+    select.className = 'restock-amount';
+    select.setAttribute('aria-label', `${kind.label} amount to buy`);
     for (let i = 0; i < tiers.length; i++) {
-      const tier = tiers[i];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'restock-btn';
-      btn.dataset.bulkKey = kind.bulkKey;
-      btn.dataset.tierIndex = String(i);
-      btn.textContent = `+${tier.qty} ${money(tier.price)}`;
-      btn.title = `${kind.label}: ${tier.qty} for ${money(tier.price)} ` +
-        `(${money(tier.price / tier.qty)}/unit)`;
-      btn.addEventListener('click', () => {
-        if (state.phase !== 'MORNING') return;
-        const res = state.buyBulk(kind.bulkKey, i);
-        if (res.ok) {
-          // cash + inventory both moved; let the conductor's events drive the
-          // rest of the UI, and repaint this panel fully right away.
-          bus.emit(Events.CASH, { cash: state.cash, delta: -tier.price });
-          bus.emit(Events.INVENTORY, { inv: state.inv, pitcher: state.pitcher });
-          // a successful spend: announce it so audio/etc. can react (§12.7).
-          bus.emit(Events.PURCHASE, { kind: 'restock' });
-          refreshAll();
-        } else {
-          // refused (no cash / at storage cap): surface it on the bus too.
-          bus.emit(Events.DENIED, { reason: res.reason });
-          flashDenied(btn, res.reason);
-        }
-      });
-      row.appendChild(btn);
-      tierButtons.push(btn);
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `+${tiers[i].qty} · ${money(tiers[i].price)}`;
+      select.appendChild(opt);
     }
+    // pre-select the recommended starter amount, clamped to the tier count
+    select.value = String(Math.min(kind.defaultTier ?? 0, tiers.length - 1));
 
+    // single Buy button — the tutorial anchor (data-bulk-key); tier-index mirrors
+    // the live selection so any tooling keyed on it still resolves.
+    const buyBtn = document.createElement('button');
+    buyBtn.type = 'button';
+    buyBtn.className = 'restock-btn';
+    buyBtn.dataset.bulkKey = kind.bulkKey;
+    buyBtn.dataset.tierIndex = select.value;
+    buyBtn.textContent = 'Buy';
+
+    const selectedTier = () => tiers[Number(select.value) || 0];
+    const updateTitle = () => {
+      const t = selectedTier();
+      buyBtn.title = `${kind.label}: ${t.qty} for ${money(t.price)} (${money(t.price / t.qty)}/unit)`;
+    };
+    updateTitle();
+
+    select.addEventListener('change', () => {
+      buyBtn.dataset.tierIndex = select.value;
+      updateTitle();
+      paintRestock(rows, state); // re-gate affordability for the new amount
+    });
+
+    buyBtn.addEventListener('click', () => {
+      if (state.phase !== 'MORNING') return;
+      const i = Number(select.value) || 0;
+      const tier = tiers[i];
+      const res = state.buyBulk(kind.bulkKey, i);
+      if (res.ok) {
+        // cash + inventory both moved; let the conductor's events drive the rest
+        // of the UI, and repaint this panel fully right away.
+        bus.emit(Events.CASH, { cash: state.cash, delta: -tier.price });
+        bus.emit(Events.INVENTORY, { inv: state.inv, pitcher: state.pitcher });
+        // a successful spend: announce it so audio/etc. can react (§12.7).
+        bus.emit(Events.PURCHASE, { kind: 'restock' });
+        refreshAll();
+      } else {
+        // refused (no cash / at storage cap): surface it on the bus too.
+        bus.emit(Events.DENIED, { reason: res.reason });
+        flashDenied(buyBtn, res.reason);
+      }
+    });
+
+    row.append(select, buyBtn);
     host.appendChild(row);
-    rows.push({ kind, count, tierButtons });
+    rows.push({ kind, count, select, buyBtn });
   }
   return rows;
 }
@@ -444,15 +478,12 @@ function paintStaffReadout(els, state) {
 // player can't currently afford (only meaningful in MORNING; phase-gating is
 // applied separately by setEnabled).
 function paintRestock(rows, state) {
-  for (const { kind, count, tierButtons } of rows) {
+  for (const { kind, count, select, buyBtn } of rows) {
     const onHand = Math.floor(state.inv[kind.invKey] ?? 0);
     count.textContent = `${kind.label}: ${onHand}`;
     const tiers = BULK_TIERS[kind.bulkKey];
-    for (let i = 0; i < tierButtons.length; i++) {
-      const btn = tierButtons[i];
-      const tooPoor = state.cash < tiers[i].price;
-      btn.classList.toggle('too-poor', tooPoor);
-    }
+    const tier = tiers[Number(select.value) || 0];
+    buyBtn.classList.toggle('too-poor', state.cash < (tier?.price ?? 0));
   }
 }
 
@@ -722,8 +753,9 @@ function setEnabled(els, adButtons, restockButtons, on) {
   els.clown.disabled = disabled;
   els.open.disabled = disabled;
   for (const btn of adButtons) btn.disabled = disabled;
-  for (const { tierButtons } of restockButtons) {
-    for (const btn of tierButtons) btn.disabled = disabled;
+  for (const { select, buyBtn } of restockButtons) {
+    select.disabled = disabled;
+    buyBtn.disabled = disabled;
   }
   // Outside MORNING the marketing/staff controls are greyed by design; surface a
   // hint so the disabled state reads as "set this before you Open" rather than a

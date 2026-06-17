@@ -66,10 +66,14 @@ try {
 
   // Buy a pile of ice so the over-buy warning fires, then read the ice note.
   await page.evaluate(() => {
-    const btns = [...document.querySelectorAll('#restock-list button')];
-    // buy lemons/sugar/cups a little + ice a LOT (500 tier) to trigger the surplus warning
-    const want = ['+24 $7.20', '+20 $7.00', '+75 $1.00', '+500 $5.00'];
-    for (const w of want) { const b = btns.find(b => b.textContent.replace(/\s+/g, ' ').includes(w)); if (b) b.click(); }
+    // New restock UI: one Buy button + an amount <select> per ingredient.
+    const buy = (k) => document.querySelector(`#restock-list .restock-btn[data-bulk-key="${k}"]`)?.click();
+    // recommended-default amounts of lemon/sugar/cups so the stand can serve something
+    buy('lemon'); buy('sugar'); buy('cup');
+    // ice: switch the dropdown to the biggest tier (500) then buy → trips the surplus warning
+    const iceSel = document.querySelector('#restock-list .restock-amount[aria-label="Ice amount to buy"]');
+    if (iceSel) { iceSel.value = '2'; iceSel.dispatchEvent(new Event('change', { bubbles: true })); }
+    buy('ice');
   });
   await sleep(600);
   const ice = await page.evaluate(() => {

@@ -15,6 +15,7 @@
 import { initHUD } from './HUD.js';
 import { initSidePanel } from './SidePanel.js';
 import { initModals } from './Modals.js';
+import { initSheetNav } from './SheetNav.js';
 import { initTutorial } from './Tutorial.js';
 
 /**
@@ -44,6 +45,16 @@ export function initUI(state, bus, controller) {
   initSidePanel(state, bus, controller);
   // Modals returns { showStartModal } (§12.7); HUD/SidePanel returns are unused.
   const modals = initModals(state, bus, controller);
+
+  // Citrus Dock: the adaptive nav shell. MUST run AFTER initSidePanel so the
+  // injected restock/ad buttons + ice/fresh/staff notes already live inside their
+  // sections and travel along when SheetNav relocates whole section subtrees, and
+  // AFTER initHUD/initModals so the speed/shop/mute nodes it relocates already
+  // carry their click handlers. We attach the handle as `controller.nav` so the
+  // tutorial (which already receives `controller`) can call revealSection(key)
+  // to open the right sheet before each anchored step is spotlit.
+  const sheetNav = initSheetNav(state, bus, controller);
+  controller.nav = sheetNav;
 
   // Tutorial / FTUE (TUTORIAL_CONTRACT §7). It subscribes read-only to the bus,
   // owns its own spotlight overlay in #tutorial-layer, and never emits gameplay

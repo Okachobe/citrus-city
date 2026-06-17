@@ -78,11 +78,10 @@ try {
   // (correctly) gated on having at least one servable glass, so an empty stand
   // can't open. Mirrors a real player's morning restock.
   await page.evaluate(() => {
-    const want = ['+24 $7.20', '+20 $7.00', '+200 $3.00', '+75 $1.00']; // lemon, sugar, ice, cups
-    const btns = [...document.querySelectorAll('#restock-list button')];
-    for (const w of want) {
-      const b = btns.find((b) => b.textContent.replace(/\s+/g, ' ').includes(w));
-      if (b) b.click();
+    // New restock UI: one Buy button per ingredient + an amount <select> that
+    // defaults to the recommended starter tier — clicking each Buy is enough.
+    for (const k of ['lemon', 'sugar', 'ice', 'cup']) {
+      document.querySelector(`#restock-list .restock-btn[data-bulk-key="${k}"]`)?.click();
     }
   });
   await new Promise((r) => setTimeout(r, 500));

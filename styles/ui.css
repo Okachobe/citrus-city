@@ -48,6 +48,29 @@
   --btn-lip:      0 3px 0;   /* chunky bottom "lip" thickness for buttons */
 
   --font: "Trebuchet MS", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+
+  /* ---- Citrus Dock refresh (2026 mobile pass) ---------------------------- */
+  /* Frosted-glass surfaces for the floating dock/sheet/footer so the warm scene
+   * glows through — modern, but still lemonade. Fallback solid for no-backdrop. */
+  --glass:        rgba(255, 247, 230, 0.82);
+  --glass-2:      rgba(255, 251, 240, 0.92);
+  --glass-blur:   saturate(1.4) blur(16px);
+  --float-shadow: 0 10px 30px rgba(90, 62, 27, 0.28), 0 2px 6px rgba(90, 62, 27, 0.18);
+  --ring:         0 0 0 3px rgba(255, 210, 63, 0.5);
+  --hairline:     1px solid rgba(240, 180, 0, 0.30);
+  --gutter:       12px;     /* screen-edge breathing room for floating UI */
+  /* safe-area insets (env() resolves to 0 where unsupported) */
+  --sa-top:       env(safe-area-inset-top, 0px);
+  --sa-bottom:    env(safe-area-inset-bottom, 0px);
+  --sa-left:      env(safe-area-inset-left, 0px);
+  --sa-right:     env(safe-area-inset-right, 0px);
+  /* live measured heights of the dock + footer (SheetNav publishes these on
+   * #ui-root) so the phone sheet can sit cleanly above them. */
+  --cc-dock-h:    64px;
+  --cc-footer-h:  92px;
+  --cc-top-h:     72px;    /* measured bottom of the HUD + ☰ toggle (phone sheet starts below this) */
+  --cc-rail-w:    324px;   /* desktop right-rail width (slim, post-consolidation) */
+  --ease-sheet:   cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ------------------------------------------------------------------ reset */
@@ -127,25 +150,31 @@ body {
 /* Top bar: a single rounded pill-row spanning the width, holding cash, day,
  * clock, weather, the satisfaction/popularity bars, speed buttons and the
  * milestone ticker. */
+/* The slim top strip. After the Citrus Dock pass the HUD is a compact, content-
+ * hugging pill in the top-left: ambient readouts only (cash / day / clock /
+ * weather / temp + the satisfaction & popularity meters). The speed/shop/mute/
+ * help controls now live in the floating #float-controls cluster, the pitcher
+ * gauge in the footer live-read, and the milestone ticker is a centred toast —
+ * all relocated by SheetNav, so the strip stays calm and weather-forward. */
 #hud {
   position: absolute;
-  top: 14px;
-  left: 14px;
-  /* Span (nearly) the full width. The single chip row is short (~44px tall) and
-   * sits ABOVE the side-panel's top edge (panel top:76px), so the row may use the
-   * width over the panel's column without painting under it. Only the milestone
-   * TICKER drops to a 2nd line low enough to reach the panel, so the ticker — not
-   * the whole HUD — is the thing held clear of the panel (see #hud-ticker below).
-   * This is what lets all three groups (stats+meters+controls) stay on ONE row at
-   * 1280×800 even with the 6th "pitcher" stat chip. The <=720px breakpoint already
-   * reclaims full width once the panel becomes a bottom sheet. */
-  right: 14px;
+  top: calc(var(--gutter) + var(--sa-top));
+  left: calc(var(--gutter) + var(--sa-left));
+  right: auto;                      /* hug content in the top-left corner */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 10px 16px;
+  gap: 6px 10px;
+  /* reserve room on the right for the floating ☰ toggle so the strip never runs
+   * under it on a phone (relaxed on desktop where there's room). */
+  max-width: calc(100vw - 2 * var(--gutter) - var(--sa-left) - var(--sa-right) - 64px);
+  padding: 6px 10px;
   border-radius: var(--radius-pill);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  box-shadow: var(--float-shadow);
 }
 
 /* The three HUD groups (chips / meters / controls). They sit on ONE row inside
@@ -1121,78 +1150,10 @@ input[type="text"]:focus {
 }
 
 /* ========================================================== RESPONSIVE */
-/* Common laptop widths (13"–15", ~1280–1536px) get the full layout above.
- * Narrower viewports tighten the panel and let the HUD wrap gracefully. */
-
-@media (max-width: 1100px) {
-  #side-panel {
-    width: 300px;
-  }
-  /* #hud stays full-width (right:14, from the base rule); only the ticker needs
-   * its panel-clearance retuned for the narrower 300px panel (300 + 14 + 14). */
-  #hud-ticker {
-    max-width: calc(100% - 314px);
-  }
-  #hud-sat-bar,
-  #hud-pop-bar {
-    width: 88px;                   /* explicit width (flex:none ignores basis); a
-                                      real step down from the 104px base so the
-                                      narrower viewport reclaims room on one row */
-  }
-}
-
-/* short laptop screens (e.g. 1366×768): give the panel room, shrink gutters */
-@media (max-height: 800px) {
-  #ui-root {
-    padding: 10px;
-  }
-  #side-panel {
-    top: 76px;
-    padding: 12px;
-  }
-  .panel-scroll {
-    gap: 10px;                     /* tighten section spacing on short screens */
-  }
-  #hud {
-    padding: 8px 14px;
-  }
-  #btn-open {
-    padding: 11px;
-  }
-}
-
-/* phones / very narrow: HUD stacks, side panel becomes a bottom sheet so the
- * 3D scene stays visible above it. Not the primary target, but kept usable. */
-@media (max-width: 720px) {
-  #ui-root {
-    font-size: 14px;
-  }
-  #hud {
-    right: 14px;                   /* panel is a bottom sheet here — reclaim width */
-    border-radius: var(--radius);
-    gap: 6px 10px;
-  }
-  .hud-controls {
-    margin-left: 0;                /* don't shove controls off a wrapped HUD */
-  }
-  .hud-stats {
-    flex-wrap: wrap;               /* phones: let the stat chips wrap again so the
-                                      bottom-sheet HUD stays usable (the nowrap
-                                      one-row rule is for laptop widths only) */
-  }
-  #hud-ticker {
-    max-width: none;               /* panel is a bottom sheet — ticker may use full width again */
-  }
-  #side-panel {
-    top: auto;
-    left: 14px;
-    right: 14px;
-    bottom: 14px;
-    width: auto;
-    max-width: none;
-    max-height: 52vh;
-  }
-}
+/* The old fixed right-column + max-width breakpoints are gone: the layout is now
+ * the mobile-first Citrus Dock (see the "CITRUS DOCK" section at the end of this
+ * file), which is a bottom dock + sheets on phones and a right rail on desktop
+ * (>=980px). Only the reduced-motion guard remains here. */
 
 /* respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce) {
@@ -1339,4 +1300,542 @@ input[type="text"]:focus {
   background: rgba(217, 74, 61, 0.10);
   border-color: rgba(217, 74, 61, 0.45);
   font-weight: 600;
+}
+
+/* ============================================================ CITRUS DOCK */
+/* The mobile-first adaptive shell built + populated by SheetNav.js. BASE rules
+ * below are the PHONE layout (a floating bottom dock raising one bottom sheet,
+ * a permanent footer, a top-right control cluster). The `@media (min-width:980px)`
+ * block at the end re-flows the very same nodes into a slim right rail. Surfaces
+ * are frosted glass so the warm diorama glows through; everything reuses the
+ * existing token kit (--accent / --btn-lip / --action / focus ring). */
+
+/* the emptied old side-panel husk (sections + footer were relocated out) */
+#side-panel.cc-retired { display: none !important; }
+
+/* --- slim top HUD: compact chips, weather-forward, never reaching the float
+ * cluster on the right. Meters + controls + pitcher + ticker were relocated. -- */
+#hud { z-index: 5; }
+#hud .hud-stats { flex-wrap: wrap; gap: 5px; }
+#hud-cash,
+#hud-day,
+#hud-clock,
+#hud-weather,
+#hud-temp {
+  padding: 3px 9px;
+  font-size: 0.9em;
+  gap: 4px;
+  box-shadow: none;                 /* lighter chips on the glass strip */
+}
+#hud-cash { font-size: 1.0em; }
+#hud-weather { font-size: 1.15em; padding: 2px 9px; }
+
+/* --- floating control cluster (speed / shop / mute / help) top-right -------- */
+#float-controls {
+  position: fixed;
+  top: calc(var(--gutter) + var(--sa-top));
+  right: calc(var(--gutter) + var(--sa-right));
+  z-index: 6;
+  pointer-events: auto;
+}
+/* phone: a single ☰ toggle that drops the controls menu */
+.cc-float-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--float-shadow);
+}
+.cc-float-toggle[aria-expanded="true"] {
+  background: var(--accent);
+  color: #3a2c0a;
+}
+/* the dropdown menu of controls (phone): speed row + shop/mute/help, stacked */
+.cc-float-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  box-shadow: var(--float-shadow);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top right;
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+#float-controls.cc-float-open .cc-float-menu {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.cc-float-menu .speed-buttons { display: flex; gap: 5px; justify-content: center; }
+.cc-float-menu > button { width: 100%; }
+
+/* --- the rail wrapper. On phone it's display:contents so the dock / sheet /
+ * footer each position themselves as fixed elements. ------------------------- */
+#control-rail { display: contents; }
+.cc-collapse { display: none; }     /* no collapse caret on phone */
+
+/* --- bottom dock: a row of section pills, all five visible (flex:1 each) ---- */
+#cmd-dock {
+  position: fixed;
+  left: calc(var(--gutter) + var(--sa-left));
+  right: calc(var(--gutter) + var(--sa-right));
+  bottom: calc(var(--gutter) + var(--sa-bottom));
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  box-shadow: var(--float-shadow);
+  transition: transform 0.3s var(--ease-sheet), opacity 0.2s ease;
+}
+
+.cc-pill {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 3px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.06s ease;
+}
+.cc-pill:hover { background: rgba(240, 180, 0, 0.12); }
+.cc-pill:active { transform: translateY(1px); }
+.cc-pill.is-active {
+  background: var(--accent);
+  color: #3a2c0a;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+.cc-pill-ic { font-size: 18px; line-height: 1; }
+.cc-pill-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.cc-pill-sum {
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--action-deep);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-pill.is-active .cc-pill-sum { color: var(--action-deep); }
+.cc-pill-sum.is-danger { color: var(--danger-deep); }
+.cc-pill-sum:empty { display: none; }
+/* locked during OPEN / REPORT — purely presentational (SidePanel.setEnabled is
+ * the real input gate); pills look dimmed + don't respond. */
+#cmd-dock.cc-locked .cc-pill {
+  opacity: 0.45;
+  pointer-events: none;
+  filter: grayscale(0.4);
+}
+
+/* --- the scrim (only present while a sheet is open) ------------------------- */
+#sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+  background: rgba(27, 42, 74, 0.30);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+#sheet-scrim.is-on { opacity: 1; }
+#sheet-scrim[hidden] { display: none; }
+
+/* --- the bottom sheet ------------------------------------------------------- */
+#sheet-host {
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* sit BELOW the top controls (HUD + ☰) and ABOVE the footer+dock, so the sheet
+   * never slides under the slim HUD; the band height caps the sheet. */
+  top: var(--cc-top-h);
+  bottom: calc(var(--gutter) + var(--sa-bottom) + var(--cc-dock-h) + var(--cc-footer-h) + 16px);
+  z-index: 2;
+  pointer-events: none;             /* passthrough; only the sheet catches */
+  display: flex;
+  align-items: flex-end;            /* anchor the sheet to the bottom of the band */
+  justify-content: center;
+  padding: 0 var(--gutter);
+}
+.cc-sheet {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 600px;
+  max-height: 100%;                 /* capped by the #sheet-host band height */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  border-radius: var(--radius);
+  box-shadow: var(--float-shadow);
+  /* parked off-screen below the dock+footer; open slides to translateY(0) */
+  transform: translateY(calc(100% + var(--cc-footer-h) + var(--cc-dock-h) + var(--gutter) + 48px));
+  transition: transform 0.32s var(--ease-sheet);
+}
+#sheet-host.is-open .cc-sheet { transform: translateY(0); }
+#sheet-host.cc-instant .cc-sheet { transition: none; }
+
+.cc-grabber {
+  flex: none;
+  width: 42px;
+  height: 5px;
+  margin: 9px auto 2px;
+  border-radius: var(--radius-pill);
+  background: rgba(90, 62, 27, 0.28);
+  cursor: grab;
+  touch-action: none;
+}
+.cc-sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 14px 8px;
+  touch-action: none;               /* header is part of the drag zone */
+}
+.cc-sheet-title {
+  font-weight: 800;
+  font-size: 0.92rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-soft);
+}
+.cc-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 16px;
+  /* hide the scrollbar but keep it scrollable (cleaner look on the sheet) */
+  scrollbar-width: none;            /* Firefox */
+  -ms-overflow-style: none;         /* old Edge */
+}
+.cc-sheet-body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* the relocated .panel-section sheds its own card chrome inside the sheet so it
+ * blends with the sheet surface (no nested card-in-card). */
+.cc-sheet-body > .panel-section {
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 0;
+}
+
+/* --- the always-visible footer (capacity + Open in MORNING; live read in OPEN) */
+#cmd-footer {
+  position: fixed;
+  left: calc(var(--gutter) + var(--sa-left));
+  right: calc(var(--gutter) + var(--sa-right));
+  bottom: calc(var(--gutter) + var(--sa-bottom) + var(--cc-dock-h) + 8px);
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  box-shadow: var(--float-shadow);
+  transition: bottom 0.3s var(--ease-sheet);
+}
+#cmd-footer .panel-open {
+  background: transparent;
+  border-top: none;
+  margin: 0;
+  padding: 0;
+}
+#cmd-footer #capacity-readout { margin: 0; font-size: 0.9em; }
+#cmd-footer #open-hint { margin: 4px 0 0; }
+#cmd-footer #btn-open { margin-top: 4px; padding: 12px; }
+/* meters live as a slim two-up status row at the top of the footer */
+#cmd-footer .hud-meters { gap: 12px; }
+#cmd-footer .hud-meter { flex: 1 1 0; min-width: 0; }
+#cmd-footer #hud-sat-bar,
+#cmd-footer #hud-pop-bar { width: 100%; }
+/* the OPEN-phase live read (clock · cash + pitcher gauge) */
+.cc-live { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cc-live-text { font-weight: 800; color: var(--text); }
+#cmd-footer.phase-morning .cc-live { display: none; }
+#cmd-footer.phase-open .panel-open { display: none; }
+
+/* during the running day, hide the (locked) dock + drop the footer to the very
+ * bottom so the diorama is the hero (the user's "lock & maximize" choice). */
+body.cc-running.cc-mobile #cmd-dock {
+  transform: translateY(180%);
+  opacity: 0;
+  pointer-events: none;
+}
+body.cc-running.cc-mobile #cmd-footer {
+  bottom: calc(var(--gutter) + var(--sa-bottom));
+}
+
+/* --- milestone ticker → a centred floating toast near the top -------------- */
+#hud-ticker.cc-ticker {
+  position: fixed;
+  top: calc(var(--gutter) + var(--sa-top) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(80vw, 420px);
+  margin: 0;
+  padding: 8px 16px;
+  z-index: 7;
+  pointer-events: none;
+  text-align: center;
+  border-radius: var(--radius-pill);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--hairline);
+  box-shadow: var(--float-shadow);
+}
+#hud-ticker.cc-ticker:empty { display: none; }
+#hud-ticker.cc-ticker:not(:empty) { opacity: 1; }
+
+/* ====================== DESKTOP RAIL (>= 980px) ====================== */
+@media (min-width: 980px) {
+  /* the rail sits BELOW the always-on top-right control cluster (≈44px row + gap) */
+  body.cc-desktop #control-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: fixed;
+    top: calc(var(--gutter) + var(--sa-top) + 54px);
+    right: calc(var(--gutter) + var(--sa-right));
+    bottom: calc(var(--gutter) + var(--sa-bottom));
+    width: var(--cc-rail-w);
+    pointer-events: none;            /* children opt back in */
+  }
+
+  /* collapse caret floats fully to the LEFT of the rail (clear of the tabs and
+   * with vertical space below the control cluster above) */
+  body.cc-desktop .cc-collapse {
+    display: block;
+    position: absolute;
+    top: 2px;
+    left: -42px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    pointer-events: auto;
+    color: var(--text-soft);
+    background: var(--glass-2);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: var(--hairline);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--float-shadow);
+  }
+
+  /* dock = a tab row at the top of the rail */
+  body.cc-desktop #cmd-dock {
+    position: static;
+    pointer-events: auto;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  body.cc-desktop .cc-pill { flex: 1 1 0; }
+
+  /* sheet always visible, fills the rail middle, scrolls internally */
+  body.cc-desktop #sheet-host {
+    position: static;
+    pointer-events: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: block;
+    padding: 0;
+  }
+  body.cc-desktop .cc-sheet {
+    transform: none !important;
+    transition: none;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    height: 100%;
+  }
+  body.cc-desktop .cc-grabber { display: none; }
+  body.cc-desktop .cc-sheet-head { touch-action: auto; }
+
+  /* footer pinned at the rail bottom */
+  body.cc-desktop #cmd-footer {
+    position: static;
+    flex: 0 0 auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+  }
+  /* the dock never hides on desktop, even during OPEN (there's room) */
+  body.cc-desktop.cc-running #cmd-dock { transform: none; opacity: 1; }
+
+  body.cc-desktop #sheet-scrim { display: none !important; }
+
+  /* desktop has room: let the strip show all chips on one line, top-left */
+  body.cc-desktop #hud {
+    max-width: calc(100vw - var(--cc-rail-w) - 320px);
+  }
+
+  /* float controls pinned to the true top-right corner, ALWAYS; on desktop the
+   * ☰ is hidden and the controls show inline (no dropdown card). */
+  body.cc-desktop #float-controls {
+    top: calc(var(--gutter) + var(--sa-top));
+    right: calc(var(--gutter) + var(--sa-right));
+  }
+  body.cc-desktop .cc-float-toggle { display: none; }
+  body.cc-desktop .cc-float-menu {
+    position: static;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: none;
+    box-shadow: none;
+  }
+  body.cc-desktop .cc-float-menu > button { width: auto; }
+
+  /* collapsed rail → a slim icon strip; sheet + footer text fold away */
+  body.cc-desktop.cc-rail-collapsed #control-rail { width: 60px; }
+  body.cc-desktop.cc-rail-collapsed #cmd-dock { flex-direction: column; }
+  body.cc-desktop.cc-rail-collapsed .cc-pill-label,
+  body.cc-desktop.cc-rail-collapsed .cc-pill-sum,
+  body.cc-desktop.cc-rail-collapsed #sheet-host,
+  body.cc-desktop.cc-rail-collapsed #cmd-footer .hud-meters,
+  body.cc-desktop.cc-rail-collapsed #cmd-footer #capacity-readout,
+  body.cc-desktop.cc-rail-collapsed #cmd-footer .cc-live,
+  body.cc-desktop.cc-rail-collapsed #cmd-footer #open-hint { display: none; }
+  body.cc-desktop.cc-rail-collapsed #cmd-footer #btn-open {
+    font-size: 0;
+    padding: 12px 0;
+  }
+  body.cc-desktop.cc-rail-collapsed #cmd-footer #btn-open::after {
+    content: '▶';
+    font-size: 16px;
+  }
+}
+
+/* ====================== MODAL MOBILE FIX (narrow phones) ====================== */
+/* .modal-row values are nowrap with no flex-wrap — they collide under ~300px.
+ * Let rows wrap so the value drops below its label, and tighten card padding. */
+@media (max-width: 560px) {
+  .modal { padding: 18px 16px; }
+  .modal-row,
+  .report-line {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .modal-row .value,
+  .report-line .value { white-space: normal; }
+  .modal h1,
+  .modal .modal-title { font-size: 1.3em; }
+}
+
+/* ============ CITRUS DOCK v2 — page consolidation + compact restock ============ */
+/* Combined "Setup" page stacks Recipe + Price + Stock; give each section after the
+ * first a hairline divider so they read as distinct blocks within one sheet. */
+.cc-sheet-body > .panel-section + .panel-section {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: var(--hairline);
+}
+
+/* Reworked restock row: on-hand count + amount <select> + a single Buy button,
+ * replacing the old wall of 2–3 tier buttons per ingredient. */
+.restock-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.restock-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.restock-amount {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 132px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9em;
+  color: var(--text);
+  padding: 7px 8px;
+  border: 2px solid var(--accent-deep);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.restock-amount:focus { outline: none; box-shadow: var(--ring); }
+.restock-btn { flex: 0 0 auto; padding: 8px 16px; }
+/* can't afford the selected amount → muted, but still tappable (shows the denial) */
+.restock-btn.too-poor { filter: grayscale(0.45); opacity: 0.7; }
+/* brief flash when a buy is refused (no cash / at storage cap) */
+.restock-btn.denied-cash,
+.restock-btn.denied-cap {
+  animation: cc-deny 0.45s ease;
+}
+@keyframes cc-deny {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); box-shadow: var(--btn-lip) var(--danger-deep); }
+  75% { transform: translateX(3px); box-shadow: var(--btn-lip) var(--danger-deep); }
 }
